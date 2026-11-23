@@ -16,7 +16,6 @@ import com.checkdata.agent.tools.TimeTool;
 import com.checkdata.agent.tools.ValidateSqlTool;
 import com.agentx.ai.core.agent.ReactAgent;
 import com.agentx.ai.core.agent.internal.AgentTaskManager;
-import com.agentx.ai.core.chatmodels.DeepSeekV4ChatModel;
 import com.agentx.ai.core.context.ContextPolicy;
 import com.agentx.ai.core.interrupt.JdbcPauseStateStore;
 
@@ -34,8 +33,9 @@ import io.netty.resolver.DefaultAddressResolverGroup;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.deepseek.DeepSeekChatOptions;
-import org.springframework.ai.deepseek.api.DeepSeekApi;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
@@ -85,16 +85,16 @@ public class CheckdataAgent {
     private final TimeTool timeTool;
     private final FileManageService fileManageService;
     private final UserContextBuilder userContextBuilder;
-    @Value("${spring.ai.deepseek.base-url}")
+    @Value("${spring.ai.openai.base-url}")
     private String baseUrl;
 
-    @Value("${spring.ai.deepseek.api-key}")
+    @Value("${spring.ai.openai.api-key}")
     private String apiKey;
 
-    @Value("${spring.ai.deepseek.chat.options.model}")
+    @Value("${spring.ai.openai.chat.options.model}")
     private String model;
 
-    @Value("${spring.ai.deepseek.chat.options.temperature:0.7}")
+    @Value("${spring.ai.openai.chat.options.temperature:0.7}")
     private double temperature;
 
     private ChatModel chatModel;
@@ -461,7 +461,7 @@ public class CheckdataAgent {
     private ChatModel buildChatModel() {
         HttpClient httpClient = HttpClient.create()
                 .resolver(DefaultAddressResolverGroup.INSTANCE).responseTimeout(Duration.ofSeconds(300));
-        DeepSeekApi deepSeekApi = DeepSeekApi.builder()
+        OpenAiApi openAiApi = OpenAiApi.builder()
                 .apiKey(apiKey)
                 .baseUrl(baseUrl)
                 .restClientBuilder(RestClient.builder()
@@ -469,12 +469,12 @@ public class CheckdataAgent {
                 .webClientBuilder(WebClient.builder()
                         .clientConnector(new ReactorClientHttpConnector(httpClient)))
                 .build();
-        DeepSeekChatOptions options = DeepSeekChatOptions.builder()
+        OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .model(model)
                 .temperature(temperature)
                 .build();
-        return DeepSeekV4ChatModel.builder()
-                .deepSeekApi(deepSeekApi)
+        return OpenAiChatModel.builder()
+                .openAiApi(openAiApi)
                 .defaultOptions(options)
                 .build();
     }
