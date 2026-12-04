@@ -1,6 +1,7 @@
 package com.checkdata.agent.sys.controller;
 
 import com.checkdata.agent.common.R;
+import com.checkdata.agent.common.audit.AuditLog;
 import com.checkdata.agent.sys.dto.AssignDeptsDTO;
 import com.checkdata.agent.sys.dto.AssignRolesDTO;
 import com.checkdata.agent.sys.dto.ResetPasswordDTO;
@@ -49,6 +50,7 @@ public class UserController {
     /**
      * 新增用户。
      */
+    @AuditLog(module = "user", action = "create")
     @PostMapping
     public R<UserVO> create(@Valid @RequestBody UserFormDTO form) {
         return R.ok("新增成功", userService.create(form));
@@ -57,6 +59,7 @@ public class UserController {
     /**
      * 编辑用户。
      */
+    @AuditLog(module = "user", action = "update")
     @PutMapping("/{id}")
     public R<UserVO> update(@PathVariable Long id, @Valid @RequestBody UserFormDTO form) {
         return R.ok("更新成功", userService.update(id, form));
@@ -65,6 +68,7 @@ public class UserController {
     /**
      * 删除用户（级联删除角色/部门关联）。
      */
+    @AuditLog(module = "user", action = "delete")
     @DeleteMapping("/{id}")
     public R<Void> delete(@PathVariable Long id) {
         userService.delete(id);
@@ -74,6 +78,7 @@ public class UserController {
     /**
      * 给用户分配角色。
      */
+    @AuditLog(module = "user", action = "assignRoles")
     @PutMapping("/{id}/roles")
     public R<Void> assignRoles(@PathVariable Long id, @RequestBody AssignRolesDTO dto) {
         userService.assignRoles(id, dto.getRoleIds());
@@ -83,6 +88,7 @@ public class UserController {
     /**
      * 切换用户启用/禁用状态。
      */
+    @AuditLog(module = "user", action = "changeStatus")
     @PutMapping("/{id}/status")
     public R<Void> changeStatus(@PathVariable Long id, @RequestParam String status) {
         userService.changeStatus(id, status);
@@ -92,6 +98,7 @@ public class UserController {
     /**
      * 给用户分配部门。
      */
+    @AuditLog(module = "user", action = "assignDepts")
     @PutMapping("/{id}/depts")
     public R<Void> assignDepts(@PathVariable Long id, @RequestBody AssignDeptsDTO dto) {
         userService.assignDepts(id, dto.getDeptIds());
@@ -101,6 +108,7 @@ public class UserController {
     /**
      * 重置密码。
      */
+    @AuditLog(module = "user", action = "resetPassword")
     @PostMapping("/reset-password")
     public R<Void> resetPassword(@Valid @RequestBody ResetPasswordDTO dto) {
         userService.resetPassword(dto.getUserId(), dto.getNewPassword());

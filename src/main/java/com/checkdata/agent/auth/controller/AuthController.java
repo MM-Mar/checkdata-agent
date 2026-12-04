@@ -4,6 +4,7 @@ import com.checkdata.agent.auth.dto.LoginRequest;
 import com.checkdata.agent.auth.dto.LoginUserVO;
 import com.checkdata.agent.auth.service.AuthService;
 import com.checkdata.agent.common.R;
+import com.checkdata.agent.common.audit.AuditLog;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +29,7 @@ public class AuthController {
     /**
      * 登录。
      */
+    @AuditLog(module = "auth", action = "login")
     @PostMapping("/login")
     public R<LoginUserVO> login(@RequestBody LoginRequest request) {
         return R.ok("登录成功", authService.login(request));
@@ -36,6 +38,7 @@ public class AuthController {
     /**
      * 登出。
      */
+    @AuditLog(module = "auth", action = "logout")
     @PostMapping("/logout")
     public R<Void> logout() {
         authService.logout();

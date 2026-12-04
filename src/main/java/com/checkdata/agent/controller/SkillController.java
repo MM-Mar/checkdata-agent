@@ -1,6 +1,7 @@
 package com.checkdata.agent.controller;
 
 import com.checkdata.agent.common.R;
+import com.checkdata.agent.common.audit.AuditLog;
 import com.checkdata.agent.domain.entities.SkillInfo;
 import com.checkdata.agent.skill.SkillManager;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,7 @@ public class SkillController {
     /**
      * 上传 zip 压缩包，自动解压。新 skill 默认禁用，覆盖上传保留原状态。
      */
+    @AuditLog(module = "skill", action = "upload")
     @PostMapping("/upload")
     public R<SkillInfo> upload(@RequestParam("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {
@@ -58,6 +60,7 @@ public class SkillController {
     /**
      * 切换 skill 启用/禁用状态。
      */
+    @AuditLog(module = "skill", action = "toggle")
     @PutMapping("/{name}/toggle")
     public R<Void> toggle(@PathVariable String name, @RequestParam boolean enabled) {
         try {
@@ -74,6 +77,7 @@ public class SkillController {
     /**
      * 删除 skill（目录 + DB 记录）。
      */
+    @AuditLog(module = "skill", action = "delete")
     @DeleteMapping("/{name}")
     public R<Void> delete(@PathVariable String name) {
         try {

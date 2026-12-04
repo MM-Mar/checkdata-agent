@@ -2,6 +2,7 @@ package com.checkdata.agent.sys.controller;
 
 import cn.dev33.satoken.annotation.SaCheckRole;
 import com.checkdata.agent.common.R;
+import com.checkdata.agent.common.audit.AuditLog;
 import com.checkdata.agent.sys.dto.DeptFormDTO;
 import com.checkdata.agent.sys.entity.SysDept;
 import com.checkdata.agent.sys.service.DeptService;
@@ -53,22 +54,26 @@ public class DeptController {
         return R.ok(deptService.getById(id));
     }
 
+    @AuditLog(module = "dept", action = "create")
     @PostMapping
     public R<SysDept> create(@Valid @RequestBody DeptFormDTO form) {
         return R.ok("新增成功", deptService.create(form));
     }
 
+    @AuditLog(module = "dept", action = "update")
     @PutMapping("/{id}")
     public R<SysDept> update(@PathVariable Long id, @Valid @RequestBody DeptFormDTO form) {
         return R.ok("更新成功", deptService.update(id, form));
     }
 
+    @AuditLog(module = "dept", action = "delete")
     @DeleteMapping("/{id}")
     public R<Void> delete(@PathVariable Long id) {
         deptService.delete(id);
         return R.ok("删除成功", null);
     }
 
+    @AuditLog(module = "dept", action = "changeStatus")
     @PutMapping("/{id}/status")
     public R<Void> changeStatus(@PathVariable Long id, @RequestParam String status) {
         deptService.changeStatus(id, status);
