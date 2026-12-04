@@ -1,21 +1,27 @@
 package com.checkdata.agent;
 
+import com.checkdata.agent.config.properties.*;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/**
- * checkdata-agent 启动类。
- * <p>
- * 基于 spring-ai-agentx 框架开发的 checkdata-agent 数据分析智能体
- */
 @SpringBootApplication
 @MapperScan({
         "com.checkdata.agent.mapper",
         "com.checkdata.agent.sys.mapper"
 })
 @EnableScheduling
+@EnableConfigurationProperties({
+        MinioProperties.class,
+        EmbeddingsStoreProperties.class,
+        TavilyProperties.class,
+        MultimodalProperties.class,
+        SkillsProperties.class,
+        FileProperties.class,
+        DataAgentProperties.class
+})
 public class CheckdataAgentApplication {
 
     public static void main(String[] args) {
