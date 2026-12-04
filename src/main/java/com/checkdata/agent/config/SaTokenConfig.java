@@ -62,6 +62,19 @@ public class SaTokenConfig implements WebMvcConfigurer {
                     .check(r -> requireAdminOnWrite());
             SaRouter.match("/api/skills/**")
                     .check(r -> StpUtil.checkRole("admin"));
+
+            // AuditLogController (/audit/**) — GET-only 只读，所有登录用户可读；
+            //   数据范围隔离由 SysAuditLogService 内部按 admin/self 自动过滤
+            SaRouter.match("/audit/**")
+                    .check(r -> {
+                        HttpServletRequest req = currentRequest();
+                        if (req != null) {
+                            String m = req.getMethod();
+                            if (!"GET".equalsIgnoreCase(m) && !"HEAD".equalsIgnoreCase(m) && !"OPTIONS".equalsIgnoreCase(m)) {
+                                StpUtil.checkRole("admin");
+                            }
+                        }
+                    });
         })).addPathPatterns("/**");
     }
 
