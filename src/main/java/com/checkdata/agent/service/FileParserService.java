@@ -2,9 +2,10 @@ package com.checkdata.agent.service;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.Tika;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.FileProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -17,10 +18,10 @@ import java.io.InputStream;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class FileParserService {
 
-    @Value("${file.text-max-length:20000}")
-    private int maxTextLength;
+    private final FileProperties fileProps;
 
     private final Tika tika = new Tika();
 
@@ -51,11 +52,11 @@ public class FileParserService {
     }
 
     private String truncate(String text) {
-        if (text.length() <= maxTextLength) {
+        if (text.length() <= fileProps.textMaxLength()) {
             return text;
         }
-        log.warn("[checkdata-agent] 文本超过 {} 字符，截断存储", maxTextLength);
-        return text.substring(0, maxTextLength) + "\n\n... (内容已截断，文件过长；细节可通过 RAG 检索)";
+        log.warn("[checkdata-agent] 文本超过 {} 字符，截断存储", fileProps.textMaxLength());
+        return text.substring(0, fileProps.textMaxLength()) + "\n\n... (内容已截断，文件过长；细节可通过 RAG 检索)";
     }
 
     @Data

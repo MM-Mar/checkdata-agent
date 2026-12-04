@@ -1,11 +1,13 @@
 package com.checkdata.agent.service;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import org.springframework.stereotype.Component;
 
 import com.checkdata.agent.domain.entities.SqlResult.ColumnMeta;
 
+import java.util.Arrays;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,11 +30,11 @@ public class SensitiveFilter {
     private final Set<String> sensitiveColumns;
     private final Set<String> sensitiveFields;
 
-    public SensitiveFilter(
-            @Value("${data-agent.sensitive-filter.enabled:false}") boolean enabled,
-            @Value("${data-agent.sensitive-filter.mask-fields:sys_user.password,user_profile.id_card}")
-            List<String> fields) {
-        this.enabled = enabled;
+    public SensitiveFilter(DataAgentProperties dataAgent) {
+        this.enabled = dataAgent.sensitiveFilter().enabled();
+        String fieldsStr = dataAgent.sensitiveFilter().maskFields();
+        List<String> fields = (fieldsStr == null || fieldsStr.isBlank()) ? List.of()
+                : Arrays.asList(fieldsStr.split(","));
         List<String> normalizedFields = (fields == null) ? List.of()
                 : fields.stream()
                         .map(String::trim)

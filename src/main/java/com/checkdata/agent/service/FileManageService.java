@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.document.Document;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.FileProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,9 +55,8 @@ public class FileManageService {
     private final FileParserService fileParserService;
     private final EmbeddingService embeddingService;
     private final CheckdataFileMapper CheckdataFileMapper;
+    private final FileProperties fileProps;
 
-    @Value("${file.large-file-threshold:5000}")
-    private int largeFileThreshold;
 
     @PostConstruct
     void ensureTableExists() {
@@ -316,7 +315,7 @@ public class FileManageService {
     }
 
     private boolean isLargeFile(String text) {
-        return text != null && text.length() >= largeFileThreshold;
+        return text != null && text.length() >= fileProps.largeFileThreshold();
     }
 
     public boolean isTextFile(String ext) {

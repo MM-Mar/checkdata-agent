@@ -14,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -41,9 +41,8 @@ public class ExecuteSqlTool {
     private final ExplainPrecheckService explainPrecheckService;
     private final ReadOnlyQueryRunner queryRunner;
     private final SensitiveFilter sensitiveFilter;
+    private final DataAgentProperties dataAgent;
 
-    @Value("${data-agent.data-permission.enabled:false}")
-    private boolean dataPermissionEnabled;
 
     @Tool(name = "executeSql",
             description = "执行只读 SELECT/WITH 查询并返回结果数据。" +
@@ -81,7 +80,7 @@ public class ExecuteSqlTool {
             return "❌ 内部错误：用户身份未注入，无法执行 SQL。请告知用户稍后重试，若持续出现请重新登录。";
         }
         String finalSql;
-        if (!dataPermissionEnabled) {
+        if (!dataAgent.dataPermission()) {
             finalSql = safeSql;
         } else {
             try {

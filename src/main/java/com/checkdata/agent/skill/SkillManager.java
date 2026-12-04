@@ -10,7 +10,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.SkillsProperties;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.util.FileSystemUtils;
@@ -44,10 +44,10 @@ public class SkillManager {
     private final JdbcTemplate jdbcTemplate;
     private final CheckdataSkillMapper skillMapper;
 
-    public SkillManager(@Value("${skills.directory}") String skillsDirectory,
+    public SkillManager(SkillsProperties skillsProps,
                         DataSource dataSource,
                         CheckdataSkillMapper skillMapper) {
-        this.skillsDirectory = Path.of(skillsDirectory);
+        this.skillsDirectory = Path.of(skillsProps.directory());
         this.jdbcTemplate = new JdbcTemplate(dataSource);
         this.skillMapper = skillMapper;
     }
