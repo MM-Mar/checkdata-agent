@@ -38,6 +38,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                     .notMatch("/auth/login")
                     .notMatch("/")
                     .notMatch("/druid/**")
+                    .notMatch("/actuator/**")
                     .check(r -> {
                         if (isStaticResource()) {
                             return;

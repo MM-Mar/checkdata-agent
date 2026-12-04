@@ -1,0 +1,74 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: checkdata_agent
+    ports: ["3306:3306"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: checkdata_agent_vector
+    ports: ["5432:5432"]
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  minio:
+    image: minio/minio
+    environment:
+      MINIO_ROOT_USER: root
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-12345678}
+    command: server /data --console-address ":9001"
+    ports: ["9000:9000", "9001:9001"]
+    volumes:
+      - minio-data:/data
+
+  app:
+    build: .
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_started }
+      postgres: { condition: service_started }
+      minio: { condition: service_started }
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/checkdata_agent?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_AI_VECTORSTORE_PGVECTOR_HOST: postgres
+      SPRING_AI_VECTORSTORE_PGVECTOR_PORT: 5432
+      SPRING_AI_VECTORSTORE_PGVECTOR_USER: postgres
+      SPRING_AI_VECTORSTORE_PGVECTOR_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      EMBEDDINGS_STORE_HOST: postgres
+      EMBEDDINGS_STORE_PORT: 5432
+      EMBEDDINGS_STORE_USER: postgres
+      EMBEDDINGS_STORE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      MINIO_ENDPOINT: http://minio:9000/
+      MINIO_ACCESS_KEY: root
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-12345678}
+      MINIO_BUCKET_NAME: checkdata-agent-files
+      SPRING_AI_DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      SPRING_AI_OPENAI_API_KEY: ${DASHSCOPE_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+    ports: ["8889:8889"]
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  pg-data:
+  minio-data:
