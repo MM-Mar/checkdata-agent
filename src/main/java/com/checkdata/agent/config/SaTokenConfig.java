@@ -49,6 +49,10 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/sys/user/**")
                     .check(r -> StpUtil.checkRole("admin"));
 
+            // UserProfileController (/sys/profile/**) — 所有登录用户可 GET/PUT 自己的档案
+            SaRouter.match("/sys/profile/**")
+                    .check(r -> StpUtil.checkLogin());
+
             // RoleController (/sys/role/**) — GET 放行，写操作 admin
             SaRouter.match("/sys/role/**")
                     .check(r -> requireAdminOnWrite());

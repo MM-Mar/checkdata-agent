@@ -1,0 +1,9 @@
+.da-filter-bar {
+    margin-bottom: 16px;
+    gap: 12px;
+}
+.da-col-question { max-width: 280px; }
+.da-tag-status-completed { background: var(--da-color-success-bg, rgba(34,197,94,.1)); color: var(--da-color-success, #22c55e); }
+.da-tag-status-failed { background: var(--da-color-danger-bg, rgba(239,68,68,.1)); color: var(--da-color-danger, #ef4444); }
+.da-tag-status-pending { background: var(--da-color-warn-bg, rgba(245,158,11,.1)); color: var(--da-color-warn, #f59e0b); }
+.da-tag-status-running { background: rgba(59,130,246,.1); color: #3b82f6; }

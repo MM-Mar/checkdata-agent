@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文件管理 · Checkdata Agent</title>
+    <link rel="stylesheet" href="css/common.css">
+    <link rel="stylesheet" href="css/audit.css">
+    <link rel="stylesheet" href="css/files.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+    <div id="da-files-app">
+        <header id="da-header-host" class="da-header-placeholder"></header>
+
+        <main class="da-main">
+            <div class="da-breadcrumb">
+                <i class="fas fa-cube"></i>
+                <span>运行时管理</span>
+                <i class="fas fa-chevron-right da-sep"></i>
+                <span class="da-current">文件管理</span>
+            </div>
+
+            <div class="da-content">
+                <div class="da-table-wrap">
+                    <table class="da-table da-table-stripe da-table-hover">
+                        <thead>
+                            <tr>
+                                <th class="da-col-id">ID</th>
+                                <th>文件名</th>
+                                <th>原始名</th>
+                                <th>会话ID</th>
+                                <th>大小</th>
+                                <th>MIME</th>
+                                <th>上传时间</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-if="loading"><td colspan="7" class="da-loading">加载中...</td></tr>
+                            <tr v-else-if="!data || data.length === 0"><td colspan="7" class="da-empty">暂无数据</td></tr>
+                            <tr v-else v-for="row in data" :key="row.id">
+                                <td class="da-col-id">{{ row.id }}</td>
+                                <td><code>{{ row.filename }}</code></td>
+                                <td>{{ row.originalName || '-' }}</td>
+                                <td><code>{{ row.conversationId || '-' }}</code></td>
+                                <td>{{ formatSize(row.fileSize) }}</td>
+                                <td>{{ row.contentType || '-' }}</td>
+                                <td>{{ formatTime(row.createdAt) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="da-pagination">
+                    <button :disabled="page <= 1" @click="goPage(page - 1)"><i class="fas fa-chevron-left"></i></button>
+                    <span class="da-page-info">第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 条</span>
+                    <button :disabled="page >= totalPages" @click="goPage(page + 1)"><i class="fas fa-chevron-right"></i></button>
+                    <select v-model.number="size" @change="goPage(1)">
+                        <option :value="20">20 / 页</option>
+                        <option :value="50">50 / 页</option>
+                        <option :value="100">100 / 页</option>
+                    </select>
+                </div>
+
+                <div v-if="!isAdmin" class="da-self-hint">
+                    <i class="fas fa-info-circle"></i> 普通用户仅显示自己会话上传的文件。管理员可查看全局。
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/common.js"></script>
+    <script src="js/files.js"></script>
+</body>
+</html>
