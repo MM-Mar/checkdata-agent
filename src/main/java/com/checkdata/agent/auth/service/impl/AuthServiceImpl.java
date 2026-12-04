@@ -7,6 +7,7 @@ import com.checkdata.agent.auth.dto.LoginRequest;
 import com.checkdata.agent.auth.dto.LoginUserVO;
 import com.checkdata.agent.auth.dto.RoleSimpleVO;
 import com.checkdata.agent.auth.service.AuthService;
+import com.checkdata.agent.auth.service.LoginFailService;
 import com.checkdata.agent.common.crypto.PasswordCrypto;
 import com.checkdata.agent.common.enums.DataScope;
 import com.checkdata.agent.sys.entity.SysDept;
@@ -23,9 +24,12 @@ import com.checkdata.agent.sys.mapper.SysUserMapper;
 import com.checkdata.agent.sys.mapper.SysUserProfileMapper;
 import com.checkdata.agent.sys.mapper.SysUserRoleMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -53,6 +57,7 @@ public class AuthServiceImpl implements AuthService {
     private final SysUserDeptMapper sysUserDeptMapper;
     private final SysDeptMapper sysDeptMapper;
     private final SysUserProfileMapper sysUserProfileMapper;
+    private final LoginFailService loginFailService;
 
     @Override
     public LoginUserVO login(LoginRequest request) {
@@ -62,13 +67,21 @@ public class AuthServiceImpl implements AuthService {
             throw new IllegalArgumentException("用户名或密码不能为空");
         }
 
+        String clientIp = resolveClientIp();
+
+        if (loginFailService.isLocked(clientIp)) {
+            throw new IllegalStateException(loginFailService.getLockRemainingMsg(clientIp));
+        }
+
         SysUser user = sysUserMapper.selectOne(
                 new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, request.getUsername()));
         if (user == null) {
+            loginFailService.recordFail(clientIp);
             throw new IllegalArgumentException("用户名不存在");
         }
 
         if (!PasswordCrypto.matches(request.getPassword(), user.getPassword())) {
+            loginFailService.recordFail(clientIp);
             throw new IllegalArgumentException("密码错误");
         }
 
@@ -77,9 +90,31 @@ public class AuthServiceImpl implements AuthService {
         }
 
         StpUtil.login(user.getId());
-        log.info("用户登录成功: userId={}, username={}", user.getId(), user.getUsername());
+        try {
+            StpUtil.getSession().set("loginIp", clientIp);
+            StpUtil.getSession().set("loginUsername", user.getUsername());
+        } catch (Exception ignored) {
+        }
+        loginFailService.clear(clientIp);
+
+        log.info("用户登录成功: userId={}, username={}, ip={}", user.getId(), user.getUsername(), clientIp);
 
         return buildLoginUserVO(user);
+    }
+
+    private String resolveClientIp() {
+        ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attrs == null) return "0.0.0.0";
+        HttpServletRequest req = attrs.getRequest();
+        String ip = req.getHeader("X-Forwarded-For");
+        if (ip != null && !ip.isBlank() && !"unknown".equalsIgnoreCase(ip)) {
+            return ip.split(",")[0].trim();
+        }
+        ip = req.getHeader("X-Real-IP");
+        if (ip != null && !ip.isBlank() && !"unknown".equalsIgnoreCase(ip)) {
+            return ip.trim();
+        }
+        return req.getRemoteAddr();
     }
 
     @Override
