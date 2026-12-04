@@ -4,6 +4,7 @@ createApp({
     setup() {
         const roles = ref([]);
         const loading = ref(false);
+        const isAdmin = ref(false);
 
         const formVisible = ref(false);
         const editingRole = ref(null);
@@ -208,12 +209,11 @@ createApp({
             const headerHost = document.getElementById('da-header-host');
             if (headerHost) {
                 headerHost.innerHTML = DA.renderHeader({ active: 'role', user: user });
+                isAdmin.value = DA.isAdmin(user);
                 DA.bindHeaderEvents();
             }
             loadRoles();
         });
-
-        const isAdmin = DA.isAdmin(user);
         return {
             isAdmin, roles, loading,
             formVisible, editingRole, formSaving, form,

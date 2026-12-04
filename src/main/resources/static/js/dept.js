@@ -68,6 +68,7 @@ createApp({
         const deptTree = ref([]);
         const allDeptsFlat = ref([]);
         const loading = ref(false);
+        const isAdmin = ref(false);
 
         const formVisible = ref(false);
         const editingDept = ref(null);
@@ -302,12 +303,11 @@ createApp({
             const headerHost = document.getElementById('da-header-host');
             if (headerHost) {
                 headerHost.innerHTML = DA.renderHeader({ active: 'dept', user: user });
+                isAdmin.value = DA.isAdmin(user);
                 DA.bindHeaderEvents();
             }
             loadDepts();
         });
-
-        const isAdmin = DA.isAdmin(user);
         return {
             isAdmin, deptTree, allDeptsFlat, loading,
             formVisible, editingDept, formSaving, form,

@@ -17,6 +17,7 @@ createApp({
     setup() {
         const skills = ref([]);
         const loading = ref(false);
+        const isAdmin = ref(false);
         const skillUploading = ref(false);
         const skillFileInputRef = ref(null);
         const uploadDragOver = ref(false);
@@ -125,13 +126,12 @@ createApp({
             const headerHost = document.getElementById('da-header-host');
             if (headerHost) {
                 headerHost.innerHTML = DA.renderHeader({ active: 'skills', user: user });
+                isAdmin.value = DA.isAdmin(user);
                 DA.bindHeaderEvents();
             }
 
             loadSkills();
         });
-
-        const isAdmin = DA.isAdmin(user);
         return {
             isAdmin, skills,
             loading,
