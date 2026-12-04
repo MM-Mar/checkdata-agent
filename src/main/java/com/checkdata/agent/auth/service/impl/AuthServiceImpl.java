@@ -7,6 +7,7 @@ import com.checkdata.agent.auth.dto.LoginRequest;
 import com.checkdata.agent.auth.dto.LoginUserVO;
 import com.checkdata.agent.auth.dto.RoleSimpleVO;
 import com.checkdata.agent.auth.service.AuthService;
+import com.checkdata.agent.common.crypto.PasswordCrypto;
 import com.checkdata.agent.common.enums.DataScope;
 import com.checkdata.agent.sys.entity.SysDept;
 import com.checkdata.agent.sys.entity.SysRole;
@@ -37,7 +38,7 @@ import java.util.stream.Collectors;
 /**
  * 认证服务实现。
  * <p>
- * 登录流程：查用户 → 明文校验密码 → 校验状态 → StpUtil.login → 返回 LoginUserVO
+ * 登录流程：查用户 → BCrypt 校验密码（兼容明文迁移） → 校验状态 → StpUtil.login → 返回 LoginUserVO
  */
 @Slf4j
 @Service
@@ -67,7 +68,7 @@ public class AuthServiceImpl implements AuthService {
             throw new IllegalArgumentException("用户名不存在");
         }
 
-        if (!request.getPassword().equals(user.getPassword())) {
+        if (!PasswordCrypto.matches(request.getPassword(), user.getPassword())) {
             throw new IllegalArgumentException("密码错误");
         }
 

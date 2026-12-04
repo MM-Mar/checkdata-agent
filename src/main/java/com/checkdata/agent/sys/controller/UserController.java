@@ -9,8 +9,10 @@ import com.checkdata.agent.sys.dto.UserVO;
 import com.checkdata.agent.sys.service.UserService;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import cn.dev33.satoken.annotation.SaCheckRole;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/sys/user")
 @RequiredArgsConstructor
+@Validated
 @SaCheckRole("admin")
 public class UserController {
 
@@ -47,7 +50,7 @@ public class UserController {
      * 新增用户。
      */
     @PostMapping
-    public R<UserVO> create(@RequestBody UserFormDTO form) {
+    public R<UserVO> create(@Valid @RequestBody UserFormDTO form) {
         return R.ok("新增成功", userService.create(form));
     }
 
@@ -55,7 +58,7 @@ public class UserController {
      * 编辑用户。
      */
     @PutMapping("/{id}")
-    public R<UserVO> update(@PathVariable Long id, @RequestBody UserFormDTO form) {
+    public R<UserVO> update(@PathVariable Long id, @Valid @RequestBody UserFormDTO form) {
         return R.ok("更新成功", userService.update(id, form));
     }
 
@@ -99,7 +102,7 @@ public class UserController {
      * 重置密码。
      */
     @PostMapping("/reset-password")
-    public R<Void> resetPassword(@RequestBody ResetPasswordDTO dto) {
+    public R<Void> resetPassword(@Valid @RequestBody ResetPasswordDTO dto) {
         userService.resetPassword(dto.getUserId(), dto.getNewPassword());
         return R.ok("重置成功", null);
     }
