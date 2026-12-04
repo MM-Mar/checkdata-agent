@@ -1,6 +1,7 @@
 package com.checkdata.agent.service;
 
 import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -9,6 +10,7 @@ import org.springframework.ai.model.SimpleApiKey;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
+import com.checkdata.agent.config.properties.MultimodalProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -25,6 +27,7 @@ import java.util.List;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class MultimodalService {
 
     @Value("${spring.ai.openai.api-key}")
@@ -33,17 +36,10 @@ public class MultimodalService {
     @Value("${spring.ai.openai.base-url}")
     private String baseUrl;
 
-    @Value("${multimodal.model:qwen-vl-max}")
-    private String model;
 
-    @Value("${multimodal.temperature:0.2}")
-    private double temperature;
 
-    /**
-     * HTTP 请求总超时（含连接 + 读取），默认 60s
-     */
-    @Value("${multimodal.timeout-seconds:60}")
-    private long timeoutSeconds;
+
+    private final MultimodalProperties multimodalProps;
 
     private OpenAiChatModel multimodalChatModel;
 
@@ -52,13 +48,13 @@ public class MultimodalService {
         // 用 JDK HttpURLConnection 实现，避开 Reactor Netty 出站 buffer 对大 base64 body 的卡死问题。
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(10));
-        factory.setReadTimeout(Duration.ofSeconds(timeoutSeconds));
+        factory.setReadTimeout(Duration.ofSeconds(multimodalProps.timeoutSeconds()));
 
         RestClient.Builder restClientBuilder = RestClient.builder().requestFactory(factory);
 
         OpenAiChatOptions options = OpenAiChatOptions.builder()
-                .model(model)
-                .temperature(temperature)
+                .model(multimodalProps.model())
+                .temperature(multimodalProps.temperature())
                 .build();
         multimodalChatModel = OpenAiChatModel.builder()
                 .openAiApi(OpenAiApi.builder()
@@ -68,7 +64,7 @@ public class MultimodalService {
                         .build())
                 .defaultOptions(options)
                 .build();
-        log.info("[checkdata-agent] 多模态模型初始化完成: {} ({}) | timeout={}s", model, baseUrl, timeoutSeconds);
+        log.info("[checkdata-agent] 多模态模型初始化完成: {} ({}) | timeout={}s", multimodalProps.model(), baseUrl, multimodalProps.timeoutSeconds());
     }
 
     /**

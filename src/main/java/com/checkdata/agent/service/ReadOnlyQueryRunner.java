@@ -4,7 +4,7 @@ import com.checkdata.agent.domain.entities.SqlResult;
 import com.checkdata.agent.domain.entities.SqlResult.ColumnMeta;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
@@ -44,12 +44,9 @@ public class ReadOnlyQueryRunner {
     private static final int MAX_TRANSIENT_RETRIES = 2;
 
     private final DataSource dataSource;
+    private final DataAgentProperties dataAgent;
 
-    @Value("${data-agent.safety.max-rows:200}")
-    private int maxRows;
 
-    @Value("${data-agent.safety.query-timeout-seconds:30}")
-    private int timeoutSeconds;
 
     /**
      * 执行只读 SELECT/WITH 查询。
@@ -61,8 +58,8 @@ public class ReadOnlyQueryRunner {
                 trySetReadOnly(conn);
                 try (Statement stmt = conn.createStatement(
                         ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY)) {
-                    stmt.setQueryTimeout(timeoutSeconds);
-                    stmt.setMaxRows(maxRows + 1);
+                    stmt.setQueryTimeout(dataAgent.safety().queryTimeoutSeconds());
+                    stmt.setMaxRows((int) dataAgent.safety().maxRows() + 1);
 
                     try (ResultSet rs = stmt.executeQuery(safeSql)) {
                         return readResultSet(rs, safeSql, t0);
@@ -103,7 +100,7 @@ public class ReadOnlyQueryRunner {
         List<Map<String, Object>> rows = new ArrayList<>();
         boolean truncated = false;
         while (rs.next()) {
-            if (rows.size() >= maxRows) {
+            if (rows.size() >= dataAgent.safety().maxRows()) {
                 truncated = true;
                 break;
             }

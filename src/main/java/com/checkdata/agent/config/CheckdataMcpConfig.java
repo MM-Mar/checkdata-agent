@@ -1,30 +1,23 @@
 package com.checkdata.agent.config;
 
+import com.checkdata.agent.config.properties.DataAgentProperties;
+import com.checkdata.agent.config.properties.TavilyProperties;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
 
-/**
- * agentx 所有 MCP 客户端集中装配。
- * <p>
- * 目前两个 MCP 服务：
- * - mcp-echarts（本地 HTTP）：生成图表后上传 MinIO 返回 URL
- * - Tavily 搜索（远程 HTTP + Bearer 认证）：联网搜索工具
- */
 @Slf4j
 @Configuration
 public class CheckdataMcpConfig {
 
     @Bean(destroyMethod = "close")
-    public McpSyncClient chartMcpSyncClient(
-            @Value("${data-agent.chart.mcp-url:http://localhost:3033/mcp}") String mcpUrl) {
-
+    public McpSyncClient chartMcpSyncClient(DataAgentProperties props) {
+        String mcpUrl = props.chart().mcpUrl();
         try {
             HttpClientStreamableHttpTransport transport =
                     HttpClientStreamableHttpTransport.builder(mcpUrl).build();
@@ -41,10 +34,9 @@ public class CheckdataMcpConfig {
     }
 
     @Bean(destroyMethod = "close", name = "tavilyMcpSyncClient")
-    public McpSyncClient tavilyMcpSyncClient(
-            @Value("${tavily.api-key:}") String apiKey,
-            @Value("${tavily.mcp-url:https://mcp.tavily.com/mcp/}") String mcpUrl) {
-
+    public McpSyncClient tavilyMcpSyncClient(TavilyProperties props) {
+        String apiKey = props.apiKey();
+        String mcpUrl = props.mcpUrl();
         if (apiKey == null || apiKey.isBlank()) {
             log.warn("[checkdata-agent] Tavily API key 未配置（tavily.api-key），联网功能不可用");
             return null;

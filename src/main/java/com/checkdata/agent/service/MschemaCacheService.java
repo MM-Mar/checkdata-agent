@@ -4,7 +4,7 @@ import com.checkdata.agent.domain.entities.Mschema;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.lang.Nullable;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -30,18 +30,19 @@ public class MschemaCacheService {
     private final StringRedisTemplate redis;
     private final MschemaIntrospector introspector;
     private final ObjectMapper objectMapper;
+    private final DataAgentProperties dataAgent;
 
-    @Value("${data-agent.schema.mschema.exclude-tables:}")
-    private String excludeTablesConfig;
 
     private volatile Mschema fallback;
 
     public MschemaCacheService(@Nullable StringRedisTemplate redis,
                                MschemaIntrospector introspector,
-                               ObjectMapper objectMapper) {
+                               ObjectMapper objectMapper,
+                               DataAgentProperties dataAgent) {
         this.redis = redis;
         this.introspector = introspector;
         this.objectMapper = objectMapper;
+        this.dataAgent = dataAgent;
     }
 
     @PostConstruct
@@ -106,10 +107,10 @@ public class MschemaCacheService {
      * 解析 exclude-tables 配置为 List。
      */
     private List<String> parseExcludeTables() {
-        if (excludeTablesConfig == null || excludeTablesConfig.isBlank()) {
+        if (dataAgent.schema().mschema().excludeTables() == null || dataAgent.schema().mschema().excludeTables().isBlank()) {
             return Collections.emptyList();
         }
-        return Arrays.stream(excludeTablesConfig.split(","))
+        return Arrays.stream(dataAgent.schema().mschema().excludeTables().split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();

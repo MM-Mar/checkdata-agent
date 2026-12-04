@@ -6,7 +6,7 @@ import com.checkdata.agent.domain.vo.UploadResponse;
 import com.checkdata.agent.service.FileManageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.FileProperties;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -41,9 +41,8 @@ public class FileController {
     );
 
     private final FileManageService fileManageService;
+    private final FileProperties fileProps;
 
-    @Value("${file.max-size-mb:100}")
-    private long maxSizeMb;
 
     /**
      * 文件上传
@@ -53,9 +52,9 @@ public class FileController {
         if (file == null || file.isEmpty()) {
             return R.paramError("文件不能为空");
         }
-        long maxBytes = maxSizeMb * 1024 * 1024;
+        long maxBytes = fileProps.maxSizeMb() * 1024 * 1024;
         if (file.getSize() > maxBytes) {
-            return R.paramError("文件不能超过 " + maxSizeMb + "MB");
+            return R.paramError("文件不能超过 " + fileProps.maxSizeMb() + "MB");
         }
 
         log.info("[checkdata-agent] 收到上传: name={}, size={}", file.getOriginalFilename(), file.getSize());

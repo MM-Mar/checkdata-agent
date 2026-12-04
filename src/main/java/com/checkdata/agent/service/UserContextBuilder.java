@@ -10,9 +10,10 @@ import com.checkdata.agent.sys.mapper.SysUserProfileMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import org.springframework.stereotype.Service;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -27,15 +28,10 @@ public class UserContextBuilder {
     private final AuthService authService;
     private final SysUserProfileMapper userProfileMapper;
     private final SensitiveFilter sensitiveFilter;
+    private final DataAgentProperties dataAgent;
 
-    @Value("${data-agent.data-permission.enabled:false}")
-    private boolean dataPermissionEnabled;
 
-    @Value("${data-agent.sensitive-filter.enabled:false}")
-    private boolean sensitiveFilterEnabled;
 
-    @Value("${data-agent.sensitive-filter.mask-fields:sys_user.password,user_profile.id_card}")
-    private List<String> maskFields;
 
     /**
      * 构造用户上下文 markdown。
@@ -72,17 +68,17 @@ public class UserContextBuilder {
      */
     private void appendModeNote(StringBuilder sb) {
         sb.append("\n### 执行模式\n");
-        sb.append("- 数据权限过滤：").append(dataPermissionEnabled ? "已开启" : "未开启").append("\n");
-        if (dataPermissionEnabled) {
+        sb.append("- 数据权限过滤：").append(dataAgent.dataPermission() ? "已开启" : "未开启").append("\n");
+        if (dataAgent.dataPermission()) {
             sb.append("  - 查询会按当前用户角色自动注入 WHERE（dept_id / user_id），无需手写。\n");
         } else {
             sb.append("  - 查询不做权限过滤，所有数据可见。\n");
         }
-        sb.append("- 敏感字段脱敏：").append(sensitiveFilterEnabled ? "已开启" : "未开启").append("\n");
-        if (sensitiveFilterEnabled) {
-            String cols = (maskFields == null || maskFields.isEmpty())
+        sb.append("- 敏感字段脱敏：").append(dataAgent.sensitiveFilter().enabled() ? "已开启" : "未开启").append("\n");
+        if (dataAgent.sensitiveFilter().enabled()) {
+            String mf2 = dataAgent.sensitiveFilter().maskFields(); String cols = (mf2 == null || mf2.isBlank())
                     ? "（未配置列）"
-                    : maskFields.stream()
+                    : Arrays.stream(mf2.split(","))
                             .map(s -> {
                                 int dot = s.lastIndexOf('.');
                                 return (dot >= 0) ? s.substring(dot + 1) : s;
@@ -149,7 +145,7 @@ public class UserContextBuilder {
     private void appendScopeNote(StringBuilder sb, LoginUserVO user) {
         sb.append("\n### 用户问\"我的 xxx\"时的指代\n");
         sb.append("- 指当前用户（ID=").append(user.getId()).append("）的数据。\n");
-        if (!dataPermissionEnabled) {
+        if (!dataAgent.dataPermission()) {
             return;
         }
         DataScope scope = DataScope.fromString(user.getDataScope());

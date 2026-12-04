@@ -2,7 +2,7 @@ package com.checkdata.agent.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
@@ -27,14 +27,11 @@ import java.util.Locale;
 public class ExplainPrecheckService {
 
     private final DataSource dataSource;
+    private final DataAgentProperties dataAgent;
 
     private static final int MAX_PLAN_ROWS = 64;
 
-    @Value("${data-agent.explain-precheck.timeout-seconds:5}")
-    private int timeoutSeconds;
 
-    @Value("${data-agent.explain-precheck.max-estimated-rows:100000}")
-    private long maxEstimatedRows;
 
     public PrecheckResult check(String finalSql) {
         if (finalSql == null || finalSql.isBlank()) {
@@ -71,7 +68,7 @@ public class ExplainPrecheckService {
             trySetReadOnly(conn);
             try (Statement stmt = conn.createStatement(
                     ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY)) {
-                stmt.setQueryTimeout(timeoutSeconds);
+                stmt.setQueryTimeout(dataAgent.explainPrecheck().timeoutSeconds());
                 stmt.setMaxRows(MAX_PLAN_ROWS);
                 try (ResultSet rs = stmt.executeQuery("EXPLAIN " + finalSql)) {
                     while (rs.next()) {
@@ -111,7 +108,7 @@ public class ExplainPrecheckService {
         }
 
         for (ExplainRow row : tableRows) {
-            if (isRiskyAccess(row.accessType()) && row.rows() >= maxEstimatedRows) {
+            if (isRiskyAccess(row.accessType()) && row.rows() >= dataAgent.explainPrecheck().maxEstimatedRows()) {
                 return PrecheckResult.block("疑似大表明细扫描，表 " + tableName(row)
                         + " 使用 " + safe(row.accessType())
                         + " 访问，预计扫描 " + row.rows() + " 行");
@@ -172,7 +169,7 @@ public class ExplainPrecheckService {
     }
 
     private long joinExpansionThreshold() {
-        return Math.max(maxEstimatedRows * 10, maxEstimatedRows);
+        return Math.max(dataAgent.explainPrecheck().maxEstimatedRows() * 10, dataAgent.explainPrecheck().maxEstimatedRows());
     }
 
     private boolean isRiskyAccess(String accessType) {

@@ -22,7 +22,7 @@ import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.util.TablesNamesFinder;
-import org.springframework.beans.factory.annotation.Value;
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import org.springframework.stereotype.Service;
 
 import java.util.Set;
@@ -59,10 +59,9 @@ public class SqlSafetyGuard {
     private final long maxRows;
     private final int maxJoins;
 
-    public SqlSafetyGuard(@Value("${data-agent.safety.max-rows:200}") long maxRows,
-                          @Value("${data-agent.safety.max-joins:3}") int maxJoins) {
-        this.maxRows = maxRows;
-        this.maxJoins = maxJoins;
+    public SqlSafetyGuard(DataAgentProperties dataAgent) {
+        this.maxRows = dataAgent.safety().maxRows();
+        this.maxJoins = dataAgent.safety().maxJoins();
     }
 
     /**

@@ -1,24 +1,18 @@
 package com.checkdata.agent.config;
 
+import com.checkdata.agent.config.properties.MinioProperties;
 import io.minio.MinioClient;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * MinIO 客户端配置。
- */
 @Configuration
 public class MinioConfig {
 
     @Bean
-    public MinioClient minioClient(
-            @Value("${minio.endpoint}") String endpoint,
-            @Value("${minio.access-key}") String accessKey,
-            @Value("${minio.secret-key}") String secretKey) {
+    public MinioClient minioClient(MinioProperties props) {
         return MinioClient.builder()
-                .endpoint(endpoint)
-                .credentials(accessKey, secretKey)
+                .endpoint(props.endpoint())
+                .credentials(props.accessKey(), props.secretKey())
                 .build();
     }
 }
