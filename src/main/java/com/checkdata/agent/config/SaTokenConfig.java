@@ -37,8 +37,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/**")
                     .notMatch("/auth/login")
                     .notMatch("/")
-                    .notMatch("/druid/**")
-                    .notMatch("/actuator/**")
+                    .notMatch("/actuator/health")
                     .check(r -> {
                         if (isStaticResource()) {
                             return;
