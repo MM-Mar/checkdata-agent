@@ -193,6 +193,19 @@ public class SkillManager {
     }
 
     /**
+     * 按名称查询单个 skill 详情。
+     */
+    public SkillInfo getByName(String name) {
+        CheckdataSkill s = skillMapper.selectOne(
+                new LambdaQueryWrapper<CheckdataSkill>().eq(CheckdataSkill::getName, name));
+        if (s == null) return null;
+        return new SkillInfo(s.getName(),
+                s.getSkillPath() == null ? "" : s.getSkillPath(),
+                s.getDescription() == null ? "" : s.getDescription(),
+                s.getEnabled() != null && s.getEnabled() == 1);
+    }
+
+    /**
      * 返回所有 enabled=1 的 skill 目录绝对路径（供 CheckdataAgent 构建 SkillsTool）。
      */
     public List<String> getEnabledSkillDirs() {
