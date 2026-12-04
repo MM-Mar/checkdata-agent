@@ -1,6 +1,7 @@
 package com.checkdata.agent.controller;
 
 import com.checkdata.agent.common.R;
+import com.checkdata.agent.common.audit.AuditLog;
 import com.checkdata.agent.domain.vo.ConversationDetailVO;
 import com.checkdata.agent.domain.vo.ConversationPage;
 import com.checkdata.agent.service.SessionService;
@@ -49,6 +50,7 @@ public class SessionController {
     /**
      * 删除会话（该 conversationId 下所有轮次）。
      */
+    @AuditLog(module = "session", action = "delete")
     @DeleteMapping("/{conversationId}")
     public R<Void> delete(@PathVariable String conversationId) {
         boolean ok = sessionService.deleteConversation(conversationId);

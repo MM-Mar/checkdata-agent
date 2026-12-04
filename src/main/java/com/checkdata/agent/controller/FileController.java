@@ -1,9 +1,12 @@
 package com.checkdata.agent.controller;
 
 import com.checkdata.agent.common.R;
+import com.checkdata.agent.common.audit.AuditLog;
 import com.checkdata.agent.domain.entities.CheckdataFile;
 import com.checkdata.agent.domain.vo.UploadResponse;
 import com.checkdata.agent.service.FileManageService;
+import com.checkdata.agent.sys.service.FileLogService;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.checkdata.agent.config.properties.FileProperties;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -42,7 +46,20 @@ public class FileController {
 
     private final FileManageService fileManageService;
     private final FileProperties fileProps;
+    private final FileLogService fileLogService;
 
+    @GetMapping
+    public R<Map<String, Object>> list(
+            @RequestParam(value = "page", required = false, defaultValue = "1") int page,
+            @RequestParam(value = "size", required = false, defaultValue = "20") int size) {
+        Page<CheckdataFile> p = fileLogService.pageQuery(page, size);
+        Map<String, Object> data = new HashMap<>();
+        data.put("records", p.getRecords());
+        data.put("total", p.getTotal());
+        data.put("page", p.getCurrent());
+        data.put("size", p.getSize());
+        return R.ok(data);
+    }
 
     /**
      * 文件上传
@@ -94,6 +111,7 @@ public class FileController {
     /**
      * 文件删除
      */
+    @AuditLog(module = "file", action = "delete")
     @DeleteMapping("/{fileId}")
     public R<Void> delete(@PathVariable String fileId) {
         try {

@@ -37,6 +37,15 @@ public class SkillController {
         return R.ok(skillManager.list());
     }
 
+    @GetMapping("/{name}")
+    public R<SkillInfo> detail(@PathVariable String name) {
+        SkillInfo info = skillManager.getByName(name);
+        if (info == null) {
+            return R.notFound("skill 不存在: " + name);
+        }
+        return R.ok(info);
+    }
+
     /**
      * 上传 zip 压缩包，自动解压。新 skill 默认禁用，覆盖上传保留原状态。
      */
