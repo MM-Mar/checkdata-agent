@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>审计日志 · Checkdata Agent</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📊</text></svg>">
+    <link rel="stylesheet" href="css/common.css">
+    <link rel="stylesheet" href="css/audit.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        (function () {
+            var t = localStorage.getItem('da-theme') === 'dark' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
+</head>
+<body>
+    <div id="da-audit-app">
+        <div id="da-header-host"></div>
+
+        <main class="da-audit-main">
+            <div class="da-audit-page">
+                <div class="da-page-header">
+                    <h2><i class="fas fa-clipboard-list"></i> 审计日志</h2>
+                    <button v-if="isAdmin" class="da-btn-ghost" @click="exportData">
+                        <i class="fas fa-file-export"></i><span>导出</span>
+                    </button>
+                </div>
+
+                <div class="da-audit-filter-bar">
+                    <div class="da-filter-item">
+                        <label>模块</label>
+                        <input v-model="filter.module" type="text" placeholder="如 dept / skill / auth" @keyup.enter="loadLogs">
+                    </div>
+                    <div class="da-filter-item">
+                        <label>操作</label>
+                        <select v-model="filter.action">
+                            <option value="">全部</option>
+                            <option value="create">create</option>
+                            <option value="update">update</option>
+                            <option value="delete">delete</option>
+                            <option value="login">login</option>
+                            <option value="logout">logout</option>
+                            <option value="upload">upload</option>
+                            <option value="toggle">toggle</option>
+                            <option value="reset-password">reset-password</option>
+                        </select>
+                    </div>
+                    <div class="da-filter-item">
+                        <label>操作人</label>
+                        <input v-model="filter.operatorUsername" type="text" placeholder="模糊搜索" @keyup.enter="loadLogs">
+                    </div>
+                    <div class="da-filter-item">
+                        <label>结果</label>
+                        <select v-model="filter.success">
+                            <option value="">全部</option>
+                            <option value="true">成功</option>
+                            <option value="false">失败</option>
+                        </select>
+                    </div>
+                    <div class="da-filter-item da-filter-time">
+                        <label>时间</label>
+                        <input v-model="filter.startTime" type="text" placeholder="yyyy-MM-dd HH:mm:ss">
+                        <span class="da-filter-sep">~</span>
+                        <input v-model="filter.endTime" type="text" placeholder="yyyy-MM-dd HH:mm:ss">
+                    </div>
+                    <div class="da-filter-actions">
+                        <button class="da-btn-primary" @click="loadLogs">
+                            <i class="fas fa-search"></i>
+                        </button>
+                        <button class="da-btn-ghost" @click="resetFilter">
+                            <i class="fas fa-rotate-left"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="da-audit-table-wrap">
+                    <table class="da-audit-table">
+                        <thead>
+                            <tr>
+                                <th style="width:60px">ID</th>
+                                <th style="width:100px">模块</th>
+                                <th style="width:110px">操作</th>
+                                <th style="width:100px">目标ID</th>
+                                <th style="width:130px">操作人</th>
+                                <th style="width:130px">IP</th>
+                                <th style="width:70px">结果</th>
+                                <th style="width:80px">耗时</th>
+                                <th>创建时间</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-if="loading">
+                                <td colspan="9" class="da-table-empty"><i class="fas fa-spinner fa-spin"></i> 加载中...</td>
+                            </tr>
+                            <tr v-else-if="logs.length === 0">
+                                <td colspan="9" class="da-table-empty">暂无记录</td>
+                            </tr>
+                            <tr v-else v-for="log in logs" :key="log.id"
+                                :class="{ expanded: expandedId === log.id }"
+                                @click="toggleExpand(log)">
+                                <td class="da-col-id">{{ log.id }}</td>
+                                <td><span class="da-tag da-tag-module">{{ log.module }}</span></td>
+                                <td><span class="da-tag" :class="'da-tag-action-' + log.action">{{ log.action }}</span></td>
+                                <td class="da-col-target">{{ log.targetId || '-' }}</td>
+                                <td>{{ log.operatorUsername }}</td>
+                                <td class="da-col-ip">{{ log.clientIp || '-' }}</td>
+                                <td>
+                                    <span v-if="log.success" class="da-tag da-tag-ok"><i class="fas fa-check"></i> 成功</span>
+                                    <span v-else class="da-tag da-tag-fail"><i class="fas fa-xmark"></i> 失败</span>
+                                </td>
+                                <td class="da-col-ms">{{ formatMs(log.durationMs) }}</td>
+                                <td>{{ formatTime(log.createdAt) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <div v-if="expandedLog" class="da-audit-detail" @click.stop>
+                        <div class="da-detail-header">
+                            <h3>详情 <span class="da-detail-id">#{{ expandedLog.id }}</span></h3>
+                            <button class="da-detail-close" @click="expandedLog = null"><i class="fas fa-xmark"></i></button>
+                        </div>
+                        <div class="da-detail-grid">
+                            <div class="da-detail-item"><label>User-Agent</label><span>{{ expandedLog.userAgent || '-' }}</span></div>
+                            <div class="da-detail-item"><label>错误信息</label><span class="da-detail-error">{{ expandedLog.errorMsg || '-' }}</span></div>
+                        </div>
+                        <div v-if="expandedLog.targetSnapshot" class="da-detail-block">
+                            <label>目标快照 (target_snapshot)</label>
+                            <pre class="da-code-block">{{ prettyJson(expandedLog.targetSnapshot) }}</pre>
+                        </div>
+                        <div v-if="expandedLog.diffJson" class="da-detail-block">
+                            <label>变更差异 (diff_json)</label>
+                            <pre class="da-code-block">{{ prettyJson(expandedLog.diffJson) }}</pre>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="da-audit-pagination">
+                    <button :disabled="page <= 1" @click="goPage(page - 1)"><i class="fas fa-chevron-left"></i></button>
+                    <span class="da-page-info">第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 条</span>
+                    <button :disabled="page >= totalPages" @click="goPage(page + 1)"><i class="fas fa-chevron-right"></i></button>
+                    <select v-model.number="size" @change="goPage(1)">
+                        <option :value="20">20 / 页</option>
+                        <option :value="50">50 / 页</option>
+                        <option :value="100">100 / 页</option>
+                    </select>
+                </div>
+
+                <div v-if="!isAdmin" class="da-audit-self-hint">
+                    <i class="fas fa-info-circle"></i> 当前为普通用户，仅显示您自己的操作记录。管理员可查看全局。
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/common.js"></script>
+    <script src="js/audit.js"></script>
+</body>
+</html>
