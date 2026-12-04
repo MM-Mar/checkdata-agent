@@ -1,0 +1,88 @@
+#da-role-app {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-page);
+}
+
+.da-role-main {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.da-role-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px 20px 40px;
+}
+
+.da-role-table-wrap {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+}
+
+.da-role-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+}
+
+.da-role-table thead th {
+    padding: 12px 14px;
+    background: var(--bg-muted);
+    color: var(--text-secondary);
+    font-weight: 600;
+    text-align: left;
+    border-bottom: 1px solid var(--border-color);
+    white-space: nowrap;
+}
+
+.da-role-table tbody td {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+    vertical-align: middle;
+}
+
+.da-role-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.da-role-table tbody tr:hover {
+    background: var(--bg-muted);
+}
+
+.da-col-name {
+    font-weight: 600;
+}
+
+.da-col-sort {
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.da-tag.code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    background: var(--primary-bg);
+    color: var(--primary-color);
+}
+
+.da-tag.primary {
+    background: var(--primary-bg);
+    color: var(--primary-color);
+}
+
+.da-tag.info {
+    background: var(--info-bg);
+    color: var(--info-color);
+}
+
+.da-role-modal {
+    width: 480px;
+    max-width: 90vw;
+}

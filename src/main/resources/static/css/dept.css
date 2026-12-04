@@ -1,0 +1,123 @@
+#da-dept-app {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-page);
+}
+
+.da-dept-main {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.da-dept-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px 20px 40px;
+}
+
+.da-dept-tree-wrap {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    padding: 12px;
+}
+
+.da-dept-tree {
+    display: flex;
+    flex-direction: column;
+}
+
+.da-dept-children {
+    display: flex;
+    flex-direction: column;
+    border-left: 1px dashed var(--border-color);
+    margin-left: 10px;
+    padding-left: 4px;
+}
+
+.da-dept-node-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    transition: background .15s;
+}
+
+.da-dept-node-row:hover {
+    background: var(--bg-muted);
+}
+
+.da-dept-toggle {
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 10px;
+    cursor: pointer;
+    transition: transform .15s;
+    flex-shrink: 0;
+}
+
+.da-dept-toggle.expanded {
+    transform: rotate(90deg);
+}
+
+.da-dept-toggle.empty {
+    visibility: hidden;
+}
+
+.da-dept-name {
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.da-dept-name i {
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.da-dept-sort {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-left: auto;
+}
+
+.da-dept-actions {
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity .15s;
+}
+
+.da-dept-node-row:hover .da-dept-actions {
+    opacity: 1;
+}
+
+.da-dept-modal {
+    width: 440px;
+    max-width: 90vw;
+}
+
+.da-empty-state,
+.da-loading-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 60px 20px;
+    color: var(--text-muted);
+}
+
+.da-empty-state i,
+.da-loading-state i {
+    font-size: 36px;
+}

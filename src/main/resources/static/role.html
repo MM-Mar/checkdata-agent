@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>角色管理 · Checkdata Agent</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📊</text></svg>">
+    <link rel="stylesheet" href="css/common.css">
+    <link rel="stylesheet" href="css/role.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        (function () {
+            var t = localStorage.getItem('da-theme') === 'dark' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
+</head>
+<body>
+    <div id="da-role-app">
+        <div id="da-header-host"></div>
+
+        <main class="da-role-main">
+            <div class="da-role-page">
+                <div class="da-page-header">
+                    <h2><i class="fas fa-user-shield"></i> 角色管理</h2>
+                    <button class="da-btn-primary" @click="openCreate()">
+                        <i class="fas fa-plus"></i><span>新增角色</span>
+                    </button>
+                </div>
+
+                <div class="da-role-table-wrap">
+                    <table class="da-role-table">
+                        <thead>
+                            <tr>
+                                <th>角色名称</th>
+                                <th>代码</th>
+                                <th>数据范围</th>
+                                <th>排序</th>
+                                <th>状态</th>
+                                <th>创建时间</th>
+                                <th class="da-col-actions">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-if="loading">
+                                <td colspan="7" class="da-table-empty">
+                                    <i class="fas fa-spinner fa-spin"></i> 加载中…
+                                </td>
+                            </tr>
+                            <tr v-else-if="roles.length === 0">
+                                <td colspan="7" class="da-table-empty">
+                                    <i class="fas fa-inbox"></i>
+                                    <span>暂无角色</span>
+                                </td>
+                            </tr>
+                            <tr v-for="r in roles" :key="r.id">
+                                <td class="da-col-name">{{ r.name }}</td>
+                                <td><span class="da-tag code">{{ r.code }}</span></td>
+                                <td>
+                                    <span class="da-tag" :class="dataScopeTagClass(r.dataScope)">
+                                        {{ dataScopeLabel(r.dataScope) }}
+                                    </span>
+                                </td>
+                                <td class="da-col-sort">{{ r.sort }}</td>
+                                <td>
+                                    <span class="da-tag" :class="r.status === 'ACTIVE' ? 'success' : 'muted'">
+                                        {{ r.status === 'ACTIVE' ? '正常' : '禁用' }}
+                                    </span>
+                                </td>
+                                <td class="da-col-time">{{ formatTime(r.createdAt) }}</td>
+                                <td class="da-col-actions">
+                                    <button class="da-action-btn" @click="openEdit(r)" title="编辑">
+                                        <i class="fas fa-pen"></i>
+                                    </button>
+                                    <button class="da-action-btn"
+                                            :class="r.status === 'ACTIVE' ? 'warn' : 'success'"
+                                            @click="onToggleStatus(r)"
+                                            :title="r.status === 'ACTIVE' ? '禁用' : '启用'">
+                                        <i :class="r.status === 'ACTIVE' ? 'fas fa-ban' : 'fas fa-circle-check'"></i>
+                                    </button>
+                                    <button class="da-action-btn danger" @click="onDelete(r)" title="删除">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+
+        <!-- ==================== 角色编辑/新增弹窗 ==================== -->
+        <div v-if="formVisible" class="da-modal-mask"
+             @mousedown.self="onFormMaskMouseDown"
+             @click.self="onFormMaskClick">
+            <div class="da-modal da-role-modal">
+                <div class="da-modal-header">
+                    <h3>{{ editingRole ? '编辑角色' : '新增角色' }}</h3>
+                    <button class="da-modal-close" @click="closeForm">
+                        <i class="fas fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="da-modal-body">
+                    <div class="da-form-row">
+                        <label>角色代码 <span class="da-required">*</span></label>
+                        <input v-model="form.code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                               placeholder="英文代码，如 analyst（创建后不可修改）"
+                               :disabled="!!editingRole" />
+                    </div>
+                    <div class="da-form-row">
+                        <label>角色名称 <span class="da-required">*</span></label>
+                        <input v-model="form.name" type="text" autocomplete="off"
+                               placeholder="显示名称，如 数据分析师" />
+                    </div>
+                    <div class="da-form-row">
+                        <label>数据范围 <span class="da-required">*</span></label>
+                        <select v-model="form.dataScope">
+                            <option value="ALL">全部数据 — 可看所有数据，无任何限制</option>
+                            <option value="DEPT_AND_SUB">本部门及子部门 — 可看自己所在部门及其下属部门的数据</option>
+                            <option value="DEPT">仅本部门 — 只能看自己所在部门的数据</option>
+                            <option value="SELF">仅本人 — 只能看自己创建的数据</option>
+                        </select>
+                    </div>
+                    <div class="da-form-row">
+                        <label>排序</label>
+                        <input v-model.number="form.sort" type="number" min="0"
+                               placeholder="数字越小越靠前" />
+                    </div>
+                    <div class="da-form-row">
+                        <label>状态</label>
+                        <select v-model="form.status">
+                            <option value="ACTIVE">正常</option>
+                            <option value="DISABLED">禁用</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="da-modal-footer">
+                    <button class="da-btn-ghost" @click="closeForm">取消</button>
+                    <button class="da-btn-primary" :disabled="formSaving" @click="onSubmitForm">
+                        <span v-if="formSaving"><i class="fas fa-spinner fa-spin"></i> 保存中…</span>
+                        <span v-else>保存</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 通用确认弹窗 ==================== -->
+        <div v-if="confirmVisible" class="da-modal-mask"
+             @mousedown.self="onConfirmMaskMouseDown"
+             @click.self="onConfirmMaskClick">
+            <div class="da-modal da-confirm-modal">
+                <div class="da-modal-body">
+                    <div class="da-confirm-icon" :class="confirmState.tone">
+                        <i :class="confirmState.icon"></i>
+                    </div>
+                    <h3 class="da-confirm-title">{{ confirmState.title }}</h3>
+                    <p v-if="confirmState.body" class="da-confirm-body">{{ confirmState.body }}</p>
+                    <p v-if="confirmState.hint" class="da-confirm-hint">{{ confirmState.hint }}</p>
+                </div>
+                <div class="da-modal-footer">
+                    <button class="da-btn-ghost" @click="onConfirmCancel">取消</button>
+                    <button v-if="confirmState.tone === 'danger'"
+                            class="da-btn-danger" @click="onConfirmOk">
+                        {{ confirmState.okText }}
+                    </button>
+                    <button v-else-if="confirmState.tone === 'warn'"
+                            class="da-btn-warn" @click="onConfirmOk">
+                        {{ confirmState.okText }}
+                    </button>
+                    <button v-else class="da-btn-primary" @click="onConfirmOk">
+                        {{ confirmState.okText }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/common.js"></script>
+    <script src="js/role.js"></script>
+</body>
+</html>

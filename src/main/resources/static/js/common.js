@@ -372,6 +372,8 @@
         if (isAdminUser) {
             navItems.push({ key: 'skills', href: 'skills.html', icon: 'fa-bolt', text: 'Skills' });
             navItems.push({ key: 'users', href: 'users.html', icon: 'fa-users', text: '用户管理' });
+            navItems.push({ key: 'role', href: 'role.html', icon: 'fa-user-shield', text: '角色' });
+            navItems.push({ key: 'dept', href: 'dept.html', icon: 'fa-sitemap', text: '部门' });
         }
 
         const navHtml = navItems.map(item =>
