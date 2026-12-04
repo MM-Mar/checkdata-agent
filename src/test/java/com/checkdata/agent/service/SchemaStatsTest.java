@@ -1,5 +1,6 @@
 package com.checkdata.agent.service;
 
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import com.checkdata.agent.domain.entities.Mschema;
 import org.junit.jupiter.api.Test;
 
@@ -31,10 +32,14 @@ class SchemaStatsTest {
     void introspectAndCount() throws Exception {
         String url = "jdbc:mysql://127.0.0.1:3306/checkdata_agent?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=GMT%2B8&allowPublicKeyRetrieval=true";
         Class.forName("com.mysql.cj.jdbc.Driver");
-        DataSource ds = new SimpleDS(url, "root", "123456");
+        DataSource ds = new SimpleDS(url, "root", "root");
 
+        DataAgentProperties props = new DataAgentProperties(
+                null, null, null, null, false,
+                new DataAgentProperties.SensitiveFilter(false, "")
+        );
         long t0 = System.currentTimeMillis();
-        MschemaIntrospector introspector = new MschemaIntrospector(ds, new SensitiveFilter(false, List.of()));
+        MschemaIntrospector introspector = new MschemaIntrospector(ds, new SensitiveFilter(props));
         Mschema schema = introspector.readSchema("checkdata_agent", null, List.of());
         long elapsed = System.currentTimeMillis() - t0;
 

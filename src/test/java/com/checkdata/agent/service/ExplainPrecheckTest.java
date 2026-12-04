@@ -1,5 +1,6 @@
 package com.checkdata.agent.service;
 
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ class ExplainPrecheckTest {
     @BeforeAll
     static void setup() throws Exception {
         Class.forName("com.mysql.cj.jdbc.Driver");
-        DS = new SimpleDS(URL, "root", "123456");
+        DS = new SimpleDS(URL, "root", "root");
 
         try (Connection conn = DS.getConnection(); Statement s = conn.createStatement()) {
             s.execute("DROP TABLE IF EXISTS " + BIG_TABLE);
@@ -73,11 +74,14 @@ class ExplainPrecheckTest {
 
     @Test
     void precheckAccuracyAndLatency() throws Exception {
-        ExplainPrecheckService svc = new ExplainPrecheckService(DS);
-        java.lang.reflect.Field t1 = ExplainPrecheckService.class.getDeclaredField("timeoutSeconds");
-        t1.setAccessible(true); t1.setInt(svc, 5);
-        java.lang.reflect.Field t2 = ExplainPrecheckService.class.getDeclaredField("maxEstimatedRows");
-        t2.setAccessible(true); t2.setLong(svc, 100_000L);
+        DataAgentProperties props = new DataAgentProperties(
+                new DataAgentProperties.Safety(200, 3, 30),
+                null, null,
+                new DataAgentProperties.ExplainPrecheck(5, 100_000L),
+                false,
+                new DataAgentProperties.SensitiveFilter(false, "")
+        );
+        ExplainPrecheckService svc = new ExplainPrecheckService(DS, props);
 
         List<Case> cases = new ArrayList<>();
 

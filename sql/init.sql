@@ -23,9 +23,9 @@ SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS `actor`;
 CREATE TABLE `actor`  (
   `actor_id` smallint UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '演员主键ID',
-  `first_name` varchar(45) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '演员名',
-  `last_name` varchar(45) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '演员姓',
-  `last_update` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '本行最后更新时间（DB自动维护）',
+  `first_name` varchar(45) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '演员名（名）',
+  `last_name` varchar(45) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '演员姓（姓氏）',
+  `last_update` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '本行最后更新时间（数据库自动维护）',
   PRIMARY KEY (`actor_id`) USING BTREE,
   INDEX `idx_actor_last_name`(`last_name` ASC) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 201 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci ROW_FORMAT = Dynamic COMMENT = '演员（影视演员主数据）';
@@ -243,8 +243,8 @@ CREATE TABLE `address`  (
   `address_id` smallint UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '地址主键ID',
   `address` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '详细地址（街道门牌）',
   `address2` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备用地址行（可空）',
-  `district` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '区域或省或州',
-  `city_id` smallint UNSIGNED NOT NULL COMMENT '所属城市ID',
+  `district` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '区域/省/州',
+  `city_id` smallint UNSIGNED NOT NULL COMMENT '所属城市ID（关联 city.city_id）',
   `postal_code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '邮政编码',
   `phone` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '联系电话',
   `location` geometry NOT NULL COMMENT '经纬度坐标（GEOMETRY 类型）',
@@ -886,24 +886,24 @@ CREATE TABLE `agentx_conversation`  (
 -- ----------------------------
 DROP TABLE IF EXISTS `agentx_file`;
 CREATE TABLE `agentx_file`  (
-  `id` bigint NOT NULL,
-  `file_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-  `file_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-  `file_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
-  `file_size` bigint NULL DEFAULT NULL,
-  `minio_path` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
-  `extracted_text` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
-  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-  `embed` tinyint NOT NULL DEFAULT 0,
-  `conversation_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
-  `session_id` bigint NULL DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `file_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '文件唯一标识（UUID）',
+  `file_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '原始文件名',
+  `file_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '文件类型（pdf/docx/xlsx/png 等）',
+  `file_size` bigint NULL DEFAULT NULL COMMENT '文件大小（字节）',
+  `minio_path` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'MinIO 存储路径',
+  `extracted_text` mediumtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '文件解析出的纯文本内容',
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '文件状态（pending/processing/done/failed）',
+  `embed` tinyint NOT NULL DEFAULT 0 COMMENT '是否已向量化（0=未向量化，1=已向量化）',
+  `conversation_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '关联的会话窗口ID',
+  `session_id` bigint NULL DEFAULT NULL COMMENT '关联的本次调用ID（agentx_session.id）',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_file_id`(`file_id` ASC) USING BTREE,
   INDEX `idx_agentx_file_session`(`session_id` ASC) USING BTREE,
   INDEX `idx_agentx_file_conv`(`conversation_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'AgentX 文件表（用户上传的文件元数据和解析内容）' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Table structure for agentx_memory
@@ -964,17 +964,17 @@ CREATE TABLE `agentx_session`  (
 -- ----------------------------
 DROP TABLE IF EXISTS `agentx_skill`;
 CREATE TABLE `agentx_skill`  (
-  `id` bigint NOT NULL,
-  `name` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
-  `skill_path` varchar(3000) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
-  `description` varchar(3000) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '',
-  `enabled` tinyint NOT NULL DEFAULT 1,
-  `file_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `name` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '技能名称（唯一标识）',
+  `skill_path` varchar(3000) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '技能文件路径（SKILL.md 所在目录）',
+  `description` varchar(3000) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '技能描述',
+  `enabled` tinyint NOT NULL DEFAULT 1 COMMENT '是否启用（1=启用，0=禁用）',
+  `file_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '技能文件名',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_agentx_skill_name`(`name` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'AgentX 技能表（可加载的 Skill 定义）' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Table structure for agentx_trace
@@ -48113,8 +48113,8 @@ CREATE TABLE `sys_dept`
     `ancestors`  varchar(500) NOT NULL DEFAULT '0' COMMENT '祖先路径（逗号分隔ID链）',
     `sort`       int          NOT NULL DEFAULT 0 COMMENT '显示顺序',
     `status`     varchar(16)  NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/DISABLED',
-    `created_at` timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `created_at` timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at` timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`) USING BTREE,
     INDEX        `idx_sys_dept_parent_id`(`parent_id` ASC) USING BTREE
 ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='部门表（树形）';
@@ -48129,8 +48129,8 @@ CREATE TABLE `sys_role`
     `data_scope` varchar(32) NOT NULL DEFAULT 'DEPT' COMMENT '数据范围：ALL/DEPT_AND_SUB/DEPT/SELF',
     `sort`       int         NOT NULL DEFAULT 0 COMMENT '显示顺序',
     `status`     varchar(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/DISABLED',
-    `created_at` timestamp   NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` timestamp   NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `created_at` timestamp   NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at` timestamp   NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`) USING BTREE,
     UNIQUE INDEX `uk_sys_role_code`(`code` ASC) USING BTREE
 ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色表';
@@ -48144,8 +48144,8 @@ CREATE TABLE `sys_user`
     `password`   varchar(128) NOT NULL COMMENT '登录密码（明文存储）',
     `nickname`   varchar(64)           DEFAULT NULL COMMENT '昵称',
     `status`     varchar(16)  NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/DISABLED',
-    `created_at` timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `created_at` timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at` timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`) USING BTREE,
     UNIQUE INDEX `uk_sys_user_username`(`username` ASC) USING BTREE
 ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
@@ -48156,7 +48156,7 @@ CREATE TABLE `sys_user_role`
 (
     `user_id`    bigint    NOT NULL COMMENT '用户ID',
     `role_id`    bigint    NOT NULL COMMENT '角色ID',
-    `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (`user_id`, `role_id`) USING BTREE,
     INDEX        `idx_sys_user_role_role_id`(`role_id` ASC) USING BTREE
 ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户-角色关联表';
@@ -48167,7 +48167,7 @@ CREATE TABLE `sys_user_dept`
 (
     `user_id`    bigint    NOT NULL COMMENT '用户ID',
     `dept_id`    bigint    NOT NULL COMMENT '部门ID',
-    `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (`user_id`, `dept_id`) USING BTREE,
     INDEX        `idx_sys_user_dept_dept_id`(`dept_id` ASC) USING BTREE
 ) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户-部门关联表（多对多）';
@@ -48358,15 +48358,15 @@ SET p.`dept_id` = ud.`dept_id`;
 -- 7. 用户个人信息表（演示 SELF 数据权限）
 -- ===========================================================================
 CREATE TABLE IF NOT EXISTS `user_profile` (
-    `id`           BIGINT       NOT NULL AUTO_INCREMENT,
+    `id`           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `user_id`      BIGINT       NOT NULL COMMENT '关联 sys_user.id（SELF 过滤列）',
     `real_name`    VARCHAR(50)  NOT NULL COMMENT '真实姓名',
     `id_card`      CHAR(18)     NOT NULL COMMENT '身份证号',
     `home_address` VARCHAR(200)          COMMENT '家庭住址',
     `age`          INT                    COMMENT '年龄',
     `education`    VARCHAR(20)           COMMENT '学历',
-    `created_at`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `created_at`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户个人信息（演示 SELF 数据权限）';

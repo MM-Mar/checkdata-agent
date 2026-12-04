@@ -2,6 +2,7 @@ package com.checkdata.agent.service;
 
 import com.checkdata.agent.common.datascope.DataScopeContext;
 import com.checkdata.agent.common.enums.DataScope;
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import com.checkdata.agent.service.permission.DefaultPermissionRule;
 import com.checkdata.agent.service.permission.PermissionRuleRegistry;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class LatencyProfileTest {
 
     private static DataSource buildDS() throws Exception {
         Class.forName("com.mysql.cj.jdbc.Driver");
-        return new SimpleDS(URL, "root", "123456");
+        return new SimpleDS(URL, "root", "root");
     }
 
     private static double avg(List<Long> list) {
@@ -57,21 +58,25 @@ class LatencyProfileTest {
     @Test
     void profilePipelineLatency() throws Exception {
         DataSource ds = buildDS();
-        SensitiveFilter sensitiveFilter = new SensitiveFilter(false, List.of());
 
-        SqlSafetyGuard guard = new SqlSafetyGuard(200L, 3);
+        DataAgentProperties props = new DataAgentProperties(
+                new DataAgentProperties.Safety(200, 3, 30),
+                null, null,
+                new DataAgentProperties.ExplainPrecheck(5, 100_000L),
+                false,
+                new DataAgentProperties.SensitiveFilter(false, "")
+        );
+
+        SensitiveFilter sensitiveFilter = new SensitiveFilter(props);
+
+        SqlSafetyGuard guard = new SqlSafetyGuard(props);
 
         DefaultPermissionRule defaultRule = new DefaultPermissionRule();
         PermissionRuleRegistry registry = new PermissionRuleRegistry(defaultRule, List.of(defaultRule));
         DataScopeRewriter rewriter = new DataScopeRewriter(registry);
 
-        ExplainPrecheckService precheck = new ExplainPrecheckService(ds);
-        ReadOnlyQueryRunner runner = new ReadOnlyQueryRunner(ds);
-
-        java.lang.reflect.Field t1 = ExplainPrecheckService.class.getDeclaredField("timeoutSeconds");
-        t1.setAccessible(true); t1.setInt(precheck, 5);
-        java.lang.reflect.Field t2 = ExplainPrecheckService.class.getDeclaredField("maxEstimatedRows");
-        t2.setAccessible(true); t2.setLong(precheck, 100_000L);
+        ExplainPrecheckService precheck = new ExplainPrecheckService(ds, props);
+        ReadOnlyQueryRunner runner = new ReadOnlyQueryRunner(ds, props);
 
         List<String> sqls = List.of(
                 "SELECT * FROM customer LIMIT 10",

@@ -42,9 +42,10 @@ import java.util.UUID;
 public class FileManageService {
 
     private static final Set<String> TEXT_EXTS = Set.of(
-            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
-            "txt", "md", "csv", "json", "html", "htm", "xml",
-            "rtf", "odt", "ods", "odp", "eml", "msg", "log", "yml", "yaml", "java", "py"
+            "pdf", "doc", "docx",
+            "xls", "xlsx", "ppt", "pptx",
+            "txt", "md", "csv", "json", "xml",
+            "rtf", "odt", "ods", "odp", "eml", "msg", "log", "yml", "yaml"
     );
     private static final Set<String> IMAGE_EXTS = Set.of(
             "jpg", "jpeg", "png", "gif", "bmp", "webp"

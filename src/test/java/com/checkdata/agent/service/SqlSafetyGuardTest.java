@@ -1,5 +1,6 @@
 package com.checkdata.agent.service;
 
+import com.checkdata.agent.config.properties.DataAgentProperties;
 import com.checkdata.agent.domain.entities.ValidationResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,7 +15,12 @@ class SqlSafetyGuardTest {
 
     @BeforeEach
     void setUp() {
-        guard = new SqlSafetyGuard(200, 3);
+        DataAgentProperties props = new DataAgentProperties(
+                new DataAgentProperties.Safety(200, 3, 30),
+                null, null, null, false,
+                new DataAgentProperties.SensitiveFilter(false, "")
+        );
+        guard = new SqlSafetyGuard(props);
     }
 
     @Nested
