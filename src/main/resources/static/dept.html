@@ -27,7 +27,7 @@
             <div class="da-dept-page">
                 <div class="da-page-header">
                     <h2><i class="fas fa-sitemap"></i> 部门管理</h2>
-                    <button class="da-btn-primary" @click="openCreate()">
+                    <button v-if="isAdmin" class="da-btn-primary" @click="openCreate()">
                         <i class="fas fa-plus"></i><span>新增部门</span>
                     </button>
                 </div>
@@ -48,7 +48,7 @@
                     <div v-else class="da-empty-state">
                         <i class="fas fa-inbox"></i>
                         <p>暂无部门</p>
-                        <button class="da-btn-primary" @click="openCreate()">
+                        <button v-if="isAdmin" class="da-btn-primary" @click="openCreate()">
                             <i class="fas fa-plus"></i> 创建第一个部门
                         </button>
                     </div>

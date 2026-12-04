@@ -34,7 +34,7 @@
                 <!-- 页面头部 -->
                 <div class="da-page-header">
                     <h2><i class="fas fa-bolt"></i> Skills 管理</h2>
-                    <div class="da-skill-upload-area"
+                    <div v-if="isAdmin" class="da-skill-upload-area"
                          @click="triggerSkillUpload"
                          @dragover.prevent="uploadDragOver = true"
                          @dragleave.prevent="uploadDragOver = false"
@@ -54,7 +54,7 @@
                          :class="{ disabled: !s.enabled }">
                         <!-- 左上角：启用/禁用开关 -->
                         <div class="da-skill-manage-top">
-                            <label class="da-skill-toggle" :title="s.enabled ? '点击禁用' : '点击启用'">
+                            <label v-if="isAdmin" class="da-skill-toggle" :title="s.enabled ? '点击禁用' : '点击启用'">
                                 <input type="checkbox" :checked="s.enabled"
                                        @change="toggleSkill(s.name, $event.target.checked)" />
                                 <span class="da-skill-toggle-slider"></span>
@@ -70,7 +70,7 @@
                         </div>
                         <!-- 右下角：删除按钮 -->
                         <div class="da-skill-manage-actions">
-                            <button @click="deleteSkill(s.name)" title="删除" class="da-btn-danger">
+                            <button v-if="isAdmin" @click="deleteSkill(s.name)" title="删除" class="da-btn-danger">
                                 <i class="fas fa-trash"></i>
                             </button>
                         </div>

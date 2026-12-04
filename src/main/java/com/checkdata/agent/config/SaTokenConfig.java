@@ -45,14 +45,42 @@ public class SaTokenConfig implements WebMvcConfigurer {
                         StpUtil.checkLogin();
                     });
 
-            // 强制要求 admin 角色（用户管理）
-            SaRouter.match("/sys/**")
+            // UserController (/sys/user/**) — 整体 admin
+            SaRouter.match("/sys/user/**")
                     .check(r -> StpUtil.checkRole("admin"));
 
-            // 强制要求 admin 角色（Skill管理）
+            // RoleController (/sys/role/**) — GET 放行，写操作 admin
+            SaRouter.match("/sys/role/**")
+                    .check(r -> requireAdminOnWrite());
+
+            // DeptController (/sys/dept/**) — GET 放行，写操作 admin
+            SaRouter.match("/sys/dept/**")
+                    .check(r -> requireAdminOnWrite());
+
+            // SkillController (/api/skills) — GET 放行，写操作 admin
+            SaRouter.match("/api/skills")
+                    .check(r -> requireAdminOnWrite());
             SaRouter.match("/api/skills/**")
                     .check(r -> StpUtil.checkRole("admin"));
         })).addPathPatterns("/**");
+    }
+
+    private void requireAdminOnWrite() {
+        HttpServletRequest req = currentRequest();
+        if (req == null) {
+            StpUtil.checkRole("admin");
+            return;
+        }
+        String method = req.getMethod();
+        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
+            return;
+        }
+        StpUtil.checkRole("admin");
+    }
+
+    private HttpServletRequest currentRequest() {
+        ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        return attrs != null ? attrs.getRequest() : null;
     }
 
     /**

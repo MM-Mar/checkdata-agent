@@ -27,7 +27,7 @@
             <div class="da-role-page">
                 <div class="da-page-header">
                     <h2><i class="fas fa-user-shield"></i> 角色管理</h2>
-                    <button class="da-btn-primary" @click="openCreate()">
+                    <button v-if="isAdmin" class="da-btn-primary" @click="openCreate()">
                         <i class="fas fa-plus"></i><span>新增角色</span>
                     </button>
                 </div>
@@ -73,16 +73,16 @@
                                 </td>
                                 <td class="da-col-time">{{ formatTime(r.createdAt) }}</td>
                                 <td class="da-col-actions">
-                                    <button class="da-action-btn" @click="openEdit(r)" title="编辑">
+                                    <button v-if="isAdmin" class="da-action-btn" @click="openEdit(r)" title="编辑">
                                         <i class="fas fa-pen"></i>
                                     </button>
-                                    <button class="da-action-btn"
+                                    <button v-if="isAdmin" class="da-action-btn"
                                             :class="r.status === 'ACTIVE' ? 'warn' : 'success'"
                                             @click="onToggleStatus(r)"
                                             :title="r.status === 'ACTIVE' ? '禁用' : '启用'">
                                         <i :class="r.status === 'ACTIVE' ? 'fas fa-ban' : 'fas fa-circle-check'"></i>
                                     </button>
-                                    <button class="da-action-btn danger" @click="onDelete(r)" title="删除">
+                                    <button v-if="isAdmin" class="da-action-btn danger" @click="onDelete(r)" title="删除">
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </td>

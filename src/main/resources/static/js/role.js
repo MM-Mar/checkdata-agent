@@ -203,7 +203,7 @@ createApp({
         }[scope] || '');
 
         onMounted(async () => {
-            const user = await DA.requireAdmin();
+            const user = await DA.requireAuth();
             if (!user) return;
             const headerHost = document.getElementById('da-header-host');
             if (headerHost) {
@@ -213,8 +213,9 @@ createApp({
             loadRoles();
         });
 
+        const isAdmin = DA.isAdmin(user);
         return {
-            roles, loading,
+            isAdmin, roles, loading,
             formVisible, editingRole, formSaving, form,
             confirmVisible, confirmState,
             openCreate, openEdit, closeForm, onSubmitForm,

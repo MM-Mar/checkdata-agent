@@ -297,7 +297,7 @@ createApp({
         };
 
         onMounted(async () => {
-            const user = await DA.requireAdmin();
+            const user = await DA.requireAuth();
             if (!user) return;
             const headerHost = document.getElementById('da-header-host');
             if (headerHost) {
@@ -307,8 +307,9 @@ createApp({
             loadDepts();
         });
 
+        const isAdmin = DA.isAdmin(user);
         return {
-            deptTree, allDeptsFlat, loading,
+            isAdmin, deptTree, allDeptsFlat, loading,
             formVisible, editingDept, formSaving, form,
             parentOptions,
             confirmVisible, confirmState,

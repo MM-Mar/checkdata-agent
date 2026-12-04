@@ -131,8 +131,9 @@ createApp({
             loadSkills();
         });
 
+        const isAdmin = DA.isAdmin(user);
         return {
-            skills,
+            isAdmin, skills,
             loading,
             skillUploading,
             skillFileInputRef,
