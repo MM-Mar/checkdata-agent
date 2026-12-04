@@ -61,7 +61,19 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/api/skills")
                     .check(r -> requireAdminOnWrite());
             SaRouter.match("/api/skills/**")
-                    .check(r -> StpUtil.checkRole("admin"));
+                    .check(r -> requireAdminOnWrite());
+
+            // ConversationController (/conversations/**) — GET 放行，写操作 admin
+            SaRouter.match("/conversations/**")
+                    .check(r -> requireAdminOnWrite());
+
+            // SessionController (/session/**) — GET 放行，写操作 admin
+            SaRouter.match("/session/**")
+                    .check(r -> requireAdminOnWrite());
+
+            // FileController (/api/files/**) — GET 放行，写操作 admin
+            SaRouter.match("/api/files/**")
+                    .check(r -> requireAdminOnWrite());
 
             // AuditLogController (/audit/**) — GET-only 只读，所有登录用户可读；
             //   数据范围隔离由 SysAuditLogService 内部按 admin/self 自动过滤
