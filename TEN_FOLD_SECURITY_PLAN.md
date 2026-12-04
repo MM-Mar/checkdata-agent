@@ -366,15 +366,19 @@ MyBatis-Plus Mapper
     └── DataScopeRewriter（对复杂 JOIN 查询做 AST 改写）
 ```
 
-### 按表分批实施
+### Step 6 按批次实施（贴合实际项目表）
 
-| 批次 | 表 | 层级 | 权限策略 |
-|------|-----|------|---------|
-| 1 | sys_user / sys_role / sys_dept | ✅ 已有 | 补审计 + 脱敏 |
-| 2 | customer / film / actor / category / language / city / country | 新建三层 | manager+ 可 CRUD；analyst/employee 只读（employee 需 PermissionRule 拒绝） |
-| 3 | inventory / address / film_actor / film_category / film_text | 新建三层 | 同上 |
-| 4 | payment / rental | 新建三层（或扩现有） | 有 dept_id → 走 DefaultPermissionRule |
-| 5 | agentx_session / agentx_conversation / agentx_skill / agentx_trace | 扩现有 Controller | 走新建 AgentXRuntimePermissionRule |
+> 实际项目无 Sakila 业务表，仅含：Sys 系统表（7 张）+ AgentX Runtime 表（4 张）。
+> 当前 Step 1~5 已完成 P0 密码加密 / P1 基础加固 / P1 PermissionRule / P1 审计底座 / RBAC 只读。
+> Step 6 补齐 **审计日志查看台** + **AgentX Runtime 完整管理** + **Sys 关联表三层** + **数据权限拦截器** 四大块。
+
+| 批次 | 目标 | 现有基础 | 核心新增 | 权限策略 |
+|------|------|---------|---------|---------|
+| **Phase 1** | 审计日志查看台 | ✅ Entity + Mapper + 审计切面已落库 | SysAuditLogService + AuditLogController + audit.html | admin 只读全局；普通用户仅查自己 |
+| **Phase 2** | AgentX Runtime 后端补全 | ⚠️ 现有 SessionController/FileController/SkillController 只有部分接口 | ConversationController + 3 表 Service + 现有 Controller 分页/审计注解/按 user_id 过滤 | GET 放行；写操作 admin（走 SaTokenConfig.requireAdminOnWrite） |
+| **Phase 3** | Sys 关联表完整三层 | ⚠️ 有 Entity + Mapper 但无 Controller | SysUserRoleController + SysUserDeptController + UserProfileController | admin CRUD；user_profile 允许本人 GET/PUT 自己的 profile |
+| **Phase 4** | 数据权限基础设施 | ❌ 无 MyBatis 拦截器 | DataScopeInterceptor + @DataScope 注解 + PageSizeLimitInterceptor + MaskEmailSerializer | 自动按 data_scope 注入 WHERE 条件；敏感字段查询脱敏 |
+| **Phase 5** | AgentX Runtime 前端管理 | ❌ 无 | sessions.html + conversations.html + files.html + common.js 导航入口 | 三页面对所有登录用户可见，写操作按钮 v-if="isAdmin" 条件隐藏 |
 
 ---
 
@@ -436,7 +440,7 @@ Step 2: P1 UserFormDTO 校验 + Druid 保护 + Actuator 限制 ← 2 小时
 Step 3: P1 PermissionRule 补全 ← 3~4 小时，最复杂的一步
 Step 4: P1 审计日志底座 ← 2~3 小时
 Step 5: Phase 1 RBAC 只读改造 ← 1~2 小时
-Step 6: Phase 2 数据管理台（分 5 批逐表推进）← 最大工作量
+Step 6: Phase 2 数据管理台（5 批×实际项目表）← 最大工作量，详见第十节
 ```
 
 ---
@@ -535,31 +539,66 @@ main (HEAD) ──────────────────────�
   │
   └── [Step 6] feature/data-admin-phase-{1..5} ──── 数据管理台（5 个 PR，分批合入）
       │
-      ├── feature/data-admin-phase-1 ── Sakila 业务主数据三层
-      │   customer / film / actor / category / language / city / country
-      │   Entity/VO/CreateDTO/UpdateDTO/Mapper/Service/Controller × 7 张表
-      │   ├── commit 1: Entity + Mapper（7 张表，一次性 commit）
-      │   ├── commit 2: VO + DTO（7 张表）
-      │   ├── commit 3: Service + Controller（7 张表）
-      │   └── commit 4: 前端 data.html + data.js + common.js 导航入口
+      ├── feature/data-admin-phase-1 ── 审计日志查看台（后端 + 前端）
+      │   已有：SysAuditLog Entity + Mapper + AuditLog 切面落库 ✅
+      │   新增：SysAuditLogService（分页查询 + 按模块/操作人/时间过滤）
+      │         AuditLogController /audit/page GET /audit/{id} GET /audit/export GET
+      │         audit.html + audit.js + common.js 导航入口（所有登录用户可见，admin 全局/普通仅自己）
+      │         SaTokenConfig 追加 /audit/** 规则（admin GET 放行，非 admin 仅查自己）
+      │   ├── commit 1: SysAuditLogService + AuditLogController + 接口 DTO/VO
+      │   ├── commit 2: SaTokenConfig 追加 /audit/** 守卫
+      │   └── commit 3: audit.html + audit.js + common.js 导航入口
       │   PR → merge 到 main
       │
-      ├── feature/data-admin-phase-2 ── Sakila 关联表
-      │   inventory / address / film_actor / film_category / film_text
-      │   （关联表可以复用 Phase 1 的 Service，单独 Controller 入口）
+      ├── feature/data-admin-phase-2 ── AgentX Runtime 后端补全
+      │   现有：SessionController/SkillController/FileController 部分接口 ⚠️
+      │         CheckdataConversation/CheckdataSession/CheckdataFile Entity + Mapper ✅
+      │   新增：ConversationService + ConversationController（/conversations/page + GET/{id}）
+      │         SessionService + FileService（补齐 Service 层抽象）
+      │         SessionController 增强：分页 + @AuditLog + 按 user_id 自动过滤
+      │         FileController 增强：GET /api/files + 分页列表 + @AuditLog + 按 user_id 自动过滤
+      │         SkillController 增强：GET /api/skills/{name} 详情 + @AuditLog GET
+      │         SaTokenConfig 追加 /conversations/** + /api/files/** + /api/conversation/** 规则
+      │   ├── commit 1: Service 层 × 3 + VO/DTO
+      │   ├── commit 2: ConversationController 新建 + 现有 Controller 增强
+      │   └── commit 3: SaTokenConfig 追加守卫 + 编译验证
       │   PR → merge 到 main
       │
-      ├── feature/data-admin-phase-3 ── 敏感业务表
-      │   payment / rental（扩现有 Controller + 复用 DefaultPermissionRule）
+      ├── feature/data-admin-phase-3 ── Sys 关联表完整三层
+      │   已有：SysUserRole/SysUserDept/SysUserProfile Entity + Mapper ✅
+      │         UserController 有 roles/depts 接口但缺独立 Controller ⚠️
+      │   新增：SysUserRoleController /user/{uid}/roles POST /user/{uid}/roles PUT /user/{uid}/roles GET
+      │         SysUserDeptController /user/{uid}/depts POST/PUT/GET
+      │         UserProfileController /user/profile GET /user/profile PUT（当前登录人，admin 可查他人）
+      │         @AuditLog 注解补全所有关联关系变更接口
+      │   ├── commit 1: SysUserRoleController + SysUserDeptController + 关联 Service
+      │   └── commit 2: UserProfileController + SaTokenConfig + 审计注解
       │   PR → merge 到 main
       │
-      ├── feature/data-admin-phase-4 ── AgentX runtime
-      │   agentx_session / agentx_conversation / agentx_skill / agentx_trace
-      │   （扩现有 SessionController / SkillController + 新建 ConversationController / TraceController）
+      ├── feature/data-admin-phase-4 ── 数据权限基础设施
+      │   新增：common/datascope/DataScopeInterceptor.java（MyBatis 拦截器自动注入 WHERE 条件）
+      │         common/datascope/DataScope.java（自定义注解 @DataScope(field="dept_id")）
+      │         common/security/PageSizeLimitInterceptor.java（pageSize 上限 100）
+      │         common/serialize/MaskEmailSerializer.java（email 自动脱敏 a***@b.com）
+      │         common/serialize/MaskIdCardSerializer.java（身份证自动脱敏 110********1234）
+      │         sys/dto/UpdatePasswordDTO.java（校验补 @Size(min=8) + 复杂度正则）
+      │   说明：拦截器仅加，不立即启用；由 Phase 5 前端管理页逐步打开
+      │   ├── commit 1: DataScopeInterceptor + @DataScope 注解
+      │   ├── commit 2: PageSizeLimitInterceptor + MybatisPlusConfig 注册
+      │   └── commit 3: MaskSerializer × 2 + 应用到 UserVO + 密码校验 DTO
       │   PR → merge 到 main
       │
-      └── feature/data-admin-phase-5 ── 前端完善
-          行内编辑 + 批量删除 + 列选择 + 导出 CSV
+      └── feature/data-admin-phase-5 ── AgentX Runtime 前端管理
+          新增：sessions.html + sessions.js（会话列表，所有登录用户可见）
+                conversations.html + conversations.js（对话历史，所有登录用户可见）
+                files.html + files.js（上传文件管理，admin 可删/普通仅看自己）
+                common.js 导航入口追加 sessions/conversations/files
+                三页面对所有登录用户可见（requireAuth），写操作按钮 v-if="isAdmin" 条件隐藏
+          说明：后端 Phase 4 拦截器未启用前，前端先跑通；拦截器由 admin 手工开启
+          ├── commit 1: sessions.html + sessions.js
+          ├── commit 2: conversations.html + conversations.js
+          ├── commit 3: files.html + files.js
+          └── commit 4: common.js 导航 + 全量验证
           PR → merge 到 main
 ```
 
