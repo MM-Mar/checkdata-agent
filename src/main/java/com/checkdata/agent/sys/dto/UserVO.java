@@ -2,15 +2,13 @@ package com.checkdata.agent.sys.dto;
 
 import com.checkdata.agent.auth.dto.DeptSimpleVO;
 import com.checkdata.agent.auth.dto.RoleSimpleVO;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 用户列表项（含角色/部门简要信息）。
- */
 @Data
 public class UserVO {
 
@@ -18,9 +16,7 @@ public class UserVO {
 
     private String username;
 
-    /**
-     * 登录密码（明文，编辑时回显用）
-     */
+    @JsonIgnore
     private String password;
 
     private String nickname;
@@ -33,8 +29,5 @@ public class UserVO {
 
     private List<DeptSimpleVO> depts = new ArrayList<>();
 
-    /**
-     * 用户档案（user_profile），可能为 null
-     */
     private UserProfileVO profile;
 }

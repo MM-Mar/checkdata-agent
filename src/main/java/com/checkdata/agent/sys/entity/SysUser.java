@@ -3,15 +3,13 @@ package com.checkdata.agent.sys.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.checkdata.agent.common.crypto.PasswordCrypto;
 import lombok.Data;
 
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
-/**
- * sys_user 用户表实体。
- */
 @Data
 @TableName("sys_user")
 public class SysUser implements Serializable {
@@ -22,15 +20,13 @@ public class SysUser implements Serializable {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
-    /**
-     * 登录用户名
-     */
     private String username;
 
-    /**
-     * 登录密码（明文存储）
-     */
     private String password;
+
+    public void setPassword(String password) {
+        this.password = PasswordCrypto.encodeIfNeeded(password);
+    }
 
     /**
      * 昵称（展示用）
