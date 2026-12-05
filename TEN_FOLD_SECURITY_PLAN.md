@@ -651,6 +651,452 @@ git push origin main
 
 ---
 
+## 十五、Phase 3 权限收紧（前后端对齐）
+
+### 15.1 需求背景
+
+用户明确提出三条权限规则：
+
+| # | 规则 | 来源 |
+|---|------|------|
+| ① | **角色 / 部门**：仅 admin 可增删改，所有登录用户可查看 | 用户口述 |
+| ② | **审计日志 / 对话轮次 / 文件管理**：三页仅 admin 可见，非 admin 前端导航入口完全不出现 | 用户口述 |
+| ③ | **业务数据表后台**：全新功能，用户需要直接查询业务数据（而不是每次都问大模型），权限后续再定 | 用户口述 |
+
+### 15.2 需求①现状盘点（角色 / 部门权限）
+
+| 层 | 现状 | 结论 |
+|----|------|------|
+| **后端路由** | SaTokenConfig L56-63：`/sys/role/**` 和 `/sys/dept/**` 都是 GET 放行、写操作强制 admin | ✅ 已达标 |
+| **后端 Controller** | RoleController / DeptController 的写方法（POST / PUT / DELETE）已加 `@SaCheckRole("admin")` | ✅ 已达标 |
+| **前端导航** | role.html / dept.html 入口对所有登录用户可见 | ⚠️ 符合需求①"可查看" |
+| **前端按钮** | role.js / dept.js 用 `isAdmin` 控制新增/编辑/删除按钮显隐 | ✅ 已达标 |
+
+**需求①结论：后端路由 + Controller + 前端按钮全部到位，无需改动。**
+
+### 15.3 需求②现状盘点（三页仅 admin 可见）
+
+| 层 | 现状 | 差距 |
+|----|------|------|
+| **后端路由** | SaTokenConfig L65-73：`/audit/**`、`/conversations/**`、`/session/**`、`/api/files/**` 都是 **GET 放行所有登录用户** | ❌ 需改为整体 admin |
+| **Service 层隔离** | AuditLogService / ConversationLogService / FileLogService 都做了 admin/self 数据隔离 | ✅ 但路由收紧后隔离逻辑变成"多一层保险" |
+| **前端导航** | common.js L375-377：三个 navItems **无条件 push**，跟 skills/role/dept 同级 | ❌ 需改为 `if (isAdminUser)` 才加入 |
+| **前端 requireAdmin** | common.js L109-117：已有 `requireAdmin()` 守卫函数（非 admin 自动跳回 index.html） | ✅ 可直接复用 |
+
+### 15.4 需求②改动清单（2 个文件，~30 行）
+
+#### 文件 1：SaTokenConfig.java（后端路由收紧）
+
+```
+改动前（第 65-73 行）：
+  SaRouter.match("/audit/**")         → GET 放行，写 admin
+  SaRouter.match("/conversations/**") → GET 放行，写 admin
+  SaRouter.match("/session/**")       → GET 放行，写 admin
+  SaRouter.match("/api/files/**")     → GET 放行，写 admin
+
+改动后：
+  SaRouter.match("/audit/**")         → 整体强制 admin（移除 .notMatch(SaMethodModel.GET)）
+  SaRouter.match("/conversations/**") → 整体强制 admin
+  SaRouter.match("/session/**")       → 整体强制 admin
+  SaRouter.match("/api/files/**")     → 整体强制 admin
+```
+
+**核心变化**：把 `.notMatch(SaMethodModel.GET)` 去掉，从 "GET 放行" 变成 "所有请求都要 admin 角色"。
+
+#### 文件 2：common.js（前端导航按角色过滤）
+
+```javascript
+// common.js renderHeader() 函数内
+
+// 改动前：无条件加三页入口
+navItems.push({ key: 'audit', ... });
+navItems.push({ key: 'conversations', ... });
+navItems.push({ key: 'files', ... });
+if (isAdminUser) {
+    navItems.push({ key: 'users', ... });
+}
+
+// 改动后：全部归到 isAdminUser 块内
+if (isAdminUser) {
+    navItems.push({ key: 'audit', ... });
+    navItems.push({ key: 'conversations', ... });
+    navItems.push({ key: 'files', ... });
+    navItems.push({ key: 'users', ... });
+}
+```
+
+**额外防线**：三个目标页面自身的 JS 入口（audit.js / conversations.js / files.js）setup 里把 `requireAuth()` 改为 `requireAdmin()`，即使非 admin 手动输入 URL 也会被踢回主页。
+
+### 15.5 Phase 3 Commit 粒度
+
+| # | Commit | 内容 | 文件 |
+|---|--------|------|------|
+| 1 | `feat(guard): SaTokenConfig /audit /conversations /session /files 整体强制 admin` | 移除 .notMatch(GET) | SaTokenConfig.java |
+| 2 | `feat(nav): 审计/对话/文件三页导航入口仅 admin 可见` | renderHeader 条件化 + 页面 requireAuth→requireAdmin | common.js + audit.js + conversations.js + files.js |
+
+### 15.6 Phase 3 权限矩阵（收紧后）
+
+| 路径 | 非 admin 登录 | admin |
+|------|--------------|-------|
+| `/sys/role/**` GET | ✅ 可看 | ✅ 可看 |
+| `/sys/role/**` 写 | ❌ 403 | ✅ |
+| `/sys/dept/**` GET | ✅ 可看 | ✅ 可看 |
+| `/sys/dept/**` 写 | ❌ 403 | ✅ |
+| `/audit/**` **全部** | ❌ 403 | ✅ |
+| `/conversations/**` **全部** | ❌ 403 | ✅ |
+| `/session/**` **全部** | ❌ 403 | ✅ |
+| `/api/files/**` **全部** | ❌ 403 | ✅ |
+| 前端导航入口 | 看不到 audit/conv/files/users | 全部可见 |
+
+---
+
+## 十六、Phase 4 业务数据表后台（全新功能）
+
+### 16.1 需求背景
+
+现有项目只有一条数据获取路径：**用户提问 → Agent LLM → SQL 生成 → 执行 → 返回**。这导致：
+- 不相信 LLM 生成 SQL 的准确性时，无从核对
+- 想快速看一眼"某客户下了哪些订单"都必须走完整对话流程
+- 运维/数据分析师无法直接浏览业务表
+
+**新增"业务数据表后台"**：让用户像看 MySQL Workbench 一样直接查询业务表。权限后续由用户自行设置。
+
+### 16.2 现有业务表盘点（MySQL checkdata_agent）
+
+排除 `sys_*` 系统表和 `agentx_*` Runtime 表后，Sakila 业务表共 **15 张**：
+
+| 表名 | 中文含义 | 行数级 | 关联 |
+|------|---------|--------|------|
+| actor | 演员 | ~200 | film_actor |
+| address | 地址 | ~600 | city, customer |
+| category | 分类 | ~16 | film_category |
+| city | 城市 | ~600 | country, address |
+| country | 国家 | ~100 | city |
+| customer | 客户 | ~600 | address, rental, payment |
+| film | 电影 | ~1000 | film_actor, film_category, inventory |
+| film_actor | 电影-演员关联 | ~5000 | film, actor |
+| film_category | 电影-分类关联 | ~1000 | film, category |
+| film_text | 电影全文 | ~1000 | film |
+| inventory | 库存 | ~4500 | film, store, rental |
+| language | 语言 | ~6 | film |
+| payment | 支付 | ~16000 | customer, rental, staff |
+| rental | 租凭 | ~16000 | inventory, customer, staff, payment |
+| store | 商店 | ~2 | staff, inventory |
+
+### 16.3 设计方案
+
+**核心思路**：一个通用 Controller + 一个动态 SQL 查询 Service，前端一个通用表格组件。
+
+#### 后端
+
+| 新增 | 路径 | 方法 | 说明 |
+|------|------|------|------|
+| `TableQueryController.java` | GET `/data/tables` | listTables() | 返回可查询的业务表名白名单 + 中文名 + 行数 |
+| | GET `/data/{table}/schema` | getSchema() | 返回某表的列信息（列名/类型/是否可空/是否主键） |
+| | GET `/data/{table}/rows` | pageQuery() | **核心**：按表名 + 分页 + 可选关键字搜索查询数据 |
+| | GET `/data/{table}/export` | exportCsv() | 导出单表 CSV（上限 50000 行） |
+
+**安全红线**：
+- ⚠️ **表名白名单**：Service 层硬编码允许查询的表名集合（仅 Sakila 15 张 + 后续新增），**永远不能用用户传的表名直接拼接 SQL**
+- ⚠️ **列名白名单**：动态 SELECT 时列名也从 schema 元数据取，用户只能在已知列名中选
+- ⚠️ **固定限制**：单页最多 200 行 + 总导出上限 50000 行 + 禁止 JOIN/SUBQUERY/UNION（只允许单表 SELECT ... WHERE ... LIMIT）
+- ⚠️ **禁 DDL / 禁写**：整个 Controller 只有 GET 方法，SaTokenConfig 也只放行 GET，天然不接受写操作
+
+**核心 Service 逻辑伪代码**：
+```java
+// TableQueryService.pageQuery()
+public PageResult<Map<String, Object>> pageQuery(String table, TableQueryDTO dto) {
+    // 1. 表名白名单校验
+    if (!ALLOWED_TABLES.contains(table)) throw new ForbiddenException("表名不在白名单内");
+    
+    // 2. 列名白名单校验（如果用户指定了 columns）
+    List<String> allColumns = schemaCache.getColumns(table);
+    List<String> selectCols = dto.columns == null ? allColumns : validateColumns(dto.columns, allColumns);
+    
+    // 3. 构建安全 SQL（字符串拼接仅限白名单内标识符）
+    StringBuilder sql = new StringBuilder("SELECT ");
+    sql.append(String.join(", ", selectCols));  // 已校验的白名单列名
+    sql.append(" FROM ").append(table);          // 已校验的白名单表名
+    
+    if (dto.keyword != null) {
+        // keyword 模糊搜索所有字符串列，用 PreparedStatement 参数化
+        sql.append(" WHERE ").append(buildKeywordClause(allColumns));
+    }
+    
+    sql.append(" LIMIT ? OFFSET ?");  // 数值直接参数化
+    
+    // 4. JdbcTemplate.queryForList(sql, args)
+    // 5. 包装 PageResult 返回
+}
+```
+
+#### 前端
+
+| 新增 | 说明 |
+|------|------|
+| `data.html` | 业务数据表后台主页面，左侧表选择列表 + 右侧表格区 |
+| `js/data.js` | Vue 3 组件：表列表加载 / schema 加载 / 分页查询 / 关键字搜索 / CSV 导出 |
+| `css/data.css` | 左右两栏布局样式，表格 zebra 条纹 + 外键列高亮 |
+| `common.js` | renderHeader 里导航追加"业务数据"入口（先所有登录用户可见，权限待定） |
+
+**页面布局**：
+```
+┌──────────────────────────────────────────────────┐
+│  🔍 [搜索表名...]          业务数据表后台       │
+├─────────────┬────────────────────────────────────┤
+│ 📋 表列表    │  表名: film  共 1000 行            │
+│             │  ─────────────────────────────── │
+│ ▶ film      │  [🔎 关键字搜索____] [导出CSV]   │
+│   actor     │  ─────────────────────────────── │
+│   category  │  │ID│标题│描述│年份│评级│...│    │
+│   customer  │  │1 │ACADEMY DINOSAUR│...│2006│PG│ │
+│   rental    │  │2 │...             │...│    │  │
+│   payment   │  ─────────────────────────────── │
+│   ...       │          < 1 2 3 4 5 >            │
+└─────────────┴────────────────────────────────────┘
+```
+
+### 16.4 改动文件清单
+
+#### 后端新增（3 个文件）
+
+| 文件 | 位置 | 行数估计 |
+|------|------|---------|
+| `TableQueryController.java` | `src/main/java/com/checkdata/agent/sys/controller/TableQueryController.java` | ~60 |
+| `TableQueryService.java` | `src/main/java/com/checkdata/agent/sys/service/TableQueryService.java` | ~180 |
+| `TableQueryDTO.java` | `src/main/java/com/checkdata/agent/sys/dto/TableQueryDTO.java` | ~30 |
+
+#### 后端修改（1 个文件）
+
+| 文件 | 改动 |
+|------|------|
+| `SaTokenConfig.java` | 追加 `/data/**` 守卫（先放行所有登录用户，权限后续收紧） |
+
+#### 前端新增（3 个文件）
+
+| 文件 | 说明 |
+|------|------|
+| `data.html` | 业务数据表后台页面骨架（左右两栏 + Vue 3 挂载） |
+| `js/data.js` | 表列表加载 → schema 缓存 → 分页查询 → 关键字搜索 → CSV 导出 |
+| `css/data.css` | sidebar 表选中高亮 + 表格 zebra 条纹 + 外键列 border-left 强调色 |
+
+#### 前端修改（1 个文件）
+
+| 文件 | 改动 |
+|------|------|
+| `common.js` | renderHeader 追加 `{ key: 'data', href: 'data.html', icon: 'fa-database', text: '业务数据' }`（先所有登录用户可见，权限后续调整） |
+
+### 16.5 Phase 4 Commit 粒度
+
+| # | Commit | 内容 | 文件 |
+|---|--------|------|------|
+| 1 | `feat(data): TableQueryService + DTO - 表名白名单 + 列名白名单 + 动态SQL` | 核心 Service | TableQueryService.java + TableQueryDTO.java |
+| 2 | `feat(data): TableQueryController - listTables / getSchema / pageQuery / exportCsv + SaTokenConfig 守卫` | Controller | TableQueryController.java + SaTokenConfig.java |
+| 3 | `feat(frontend): data.html + data.js + data.css + common.js 导航入口` | 前端完整实现 | 3 新文件 + common.js |
+
+### 16.6 安全红线再强调
+
+> **为什么不能让用户直接传 SQL？**
+> 这是 Text2SQL Agent 的核心护城河。业务数据表后台是**只读浏览**，永远不做"用户写 SQL 执行"。如果要动态查询，也必须把 WHERE 条件限定在白名单列 + 参数化值。
+>
+> | 危险模式 | 安全替代 |
+> |---------|---------|
+> | `SELECT * FROM ${table}` | 表名硬编码白名单 + switch 分发 |
+> | `WHERE ${col} LIKE '%${kw}%'` | 列名白名单 + keyword 用 PreparedStatement 参数 |
+> | 支持 JOIN / UNION / 子查询 | 仅支持单表 SELECT + 可选 WHERE + ORDER BY + LIMIT |
+> | 不限制返回行数 | 每页 ≤200 行 + 总导出 ≤50000 行 |
+
+---
+
+## 十七、执行计划
+
+### 17.1 前置条件：清理 main 分支
+
+```bash
+# 确认 main 干净
+git checkout main
+git pull origin main
+git status   # 必须显示 "nothing to commit, working tree clean"
+git log --oneline -3   # 最新应该是 Step6 Phase3-5 合并后的 hotfix
+
+# 确认所有远程分支已同步
+git fetch origin --prune
+```
+
+### 17.2 分支命名规范
+
+| 类型 | 格式 | Phase 3/4 对应 |
+|------|------|---------------|
+| feature（权限收紧） | `feature/phase3-permission-tighten` | ✅ 本次 Phase 3 |
+| feature（新功能模块） | `feature/phase4-data-table-admin` | ✅ 本次 Phase 4 |
+
+### 17.3 详细分支 → Commit → 合并
+
+```
+main (HEAD) ──────────────────────────────────────────────────────────────── (始终 stable，可部署)
+  │
+  ├── [Phase 3] feature/phase3-permission-tighten ──── 权限收紧（15 min，2 commit，no-ff merge）
+  │   │
+  │   ├── commit 1: feat(guard): SaTokenConfig /audit /conversations /session /api/files 整体强制 admin
+  │   │   文件：config/SaTokenConfig.java
+  │   │   改动：4 条 SaRouter.match() 移除 .notMatch(SaMethodModel.GET)
+  │   │
+  │   └── commit 2: feat(nav): 审计/对话/文件三页导航入口仅 admin 可见
+  │       文件：static/js/common.js + static/js/audit.js + static/js/conversations.js + static/js/files.js
+  │       改动：
+  │         - common.js renderHeader() 把 audit/conversations/files navItems 归到 if (isAdminUser) 块
+  │         - audit.js / conversations.js / files.js setup 内 requireAuth() → requireAdmin()
+  │
+  │   验证步骤（合并前）：
+  │     ① admin 登录 → 导航栏全入口可见 → 正常浏览所有页面
+  │     ② 非 admin 登录 → 导航栏看不到 audit/conv/files/users → role/dept 可见但按钮灰/隐藏
+  │     ③ 非 admin curl GET /audit/page → HTTP 403
+  │     ④ 非 admin 手动输入 audit.html URL → 被 requireAdmin 跳回 index.html
+  │     ⑤ mvn clean compile 零错误
+  │
+  │   合并：
+  │     git checkout main && git pull && git merge --no-ff feature/phase3-permission-tighten -m "Merge Phase3: 权限收紧"
+  │     git push origin main
+  │
+  └── [Phase 4] feature/phase4-data-table-admin ──── 业务数据表后台（2-3 h，3 commit，no-ff merge）
+      │
+      ├── commit 1: feat(data): TableQueryService + TableQueryDTO - 表名白名单 + 列名白名单 + 动态SQL
+      │   文件：sys/service/TableQueryService.java（新增）+ sys/dto/TableQueryDTO.java（新增）
+      │   内容：
+      │     - ALLOWED_TABLES 硬编码 15 张 Sakila 业务表名 + 中文名 + 行数
+      │     - validateTable() / validateColumns() 白名单校验
+      │     - getTableSchema() / getTableRowCount() JdbcTemplate 查询 INFORMATION_SCHEMA
+      │     - pageQuery() 动态 SQL 构建（白名单表名 + 白名单列名 + 参数化 keyword + LIMIT/OFFSET）
+      │     - exportCsv() 分页累积 + 上限 50000 行 + CSV 格式（含 BOM）
+      │
+      ├── commit 2: feat(data): TableQueryController - listTables / getSchema / pageQuery / exportCsv + SaTokenConfig 守卫
+      │   文件：sys/controller/TableQueryController.java（新增）+ config/SaTokenConfig.java（追加）
+      │   内容：
+      │     - GET /data/tables → 返回白名单表名 + 中文含义 + 行数
+      │     - GET /data/{table}/schema → 返回列元数据
+      │     - GET /data/{table}/rows → 核心分页接口
+      │     - GET /data/{table}/export → CSV 下载
+      │     - SaTokenConfig 追加 /data/** 守卫（先放行所有登录用户，权限后续调整）
+      │
+      └── commit 3: feat(frontend): data.html + data.js + data.css + common.js 导航入口
+          文件：data.html（新增）+ js/data.js（新增）+ css/data.css（新增）+ js/common.js（追加）
+          内容：
+            - data.html：左右两栏布局 + Vue 3 挂载 + FontAwesome + 主题初始化
+            - data.js：表列表加载 → schema 缓存 → 点击表触发 rows 查询 → 分页组件 → CSV 导出按钮
+            - data.css：sidebar 表选中高亮 + 表格 zebra 条纹 + 外键列 border-left 强调色
+            - common.js renderHeader() 追加 { key: 'data', href: 'data.html', icon: 'fa-database', text: '业务数据' }
+              （先所有登录用户可见，权限后续由用户自行收紧）
+      │
+      验证步骤（合并前）：
+        ① 导航栏出现"业务数据"入口
+        ② GET /data/tables → 返回 15 张表
+        ③ GET /data/film/schema → 返回列元数据
+        ④ GET /data/film/rows?keyword=ACADEMY → WHERE 正确执行，返回 ACADEMY DINOSAUR
+        ⑤ GET /data/unknown_table/rows → 403 Forbidden（白名单拦截）
+        ⑥ GET /data/film/export → 下载 CSV，Excel 打开无乱码，行数 ≤50000
+        ⑦ 翻页测试：page=1/size=20 → page=2 → 数据不重复
+        ⑧ 前端页面：左侧点 film → 右侧表格加载 → zebra 条纹正常
+        ⑨ 前端关键字搜索 → 实时过滤 + 总数更新
+        ⑩ mvn clean compile 零错误
+      │
+      合并：
+        git checkout main && git pull && git merge --no-ff feature/phase4-data-table-admin -m "Merge Phase4: 业务数据表后台"
+        git push origin main
+```
+
+### 17.4 合并策略
+
+| 分支 | 合并方式 | 原因 |
+|------|---------|------|
+| feature/phase3-permission-tighten | **merge commit（--no-ff）** | 跟之前 Phase 1-5 保持一致，保留合并记录便于回溯 |
+| feature/phase4-data-table-admin | **merge commit（--no-ff）** | 新功能模块，commit 粒度（Service → Controller → 前端）清晰，no-ff 保留完整合并链 |
+
+```bash
+# 标准合并流程（每次都走一遍）
+git checkout main
+git pull origin main
+git merge --no-ff <branch-name> -m "Merge Phase X: <描述>"
+git push origin main
+
+# 合并后必做验证
+mvn clean compile -q
+```
+
+### 17.5 回滚预案
+
+| 场景 | 操作 |
+|------|------|
+| Phase 3 合并后非 admin 登录报 403 太多 | `git revert <phase3-merge-commit>` → 回滚后调整导航逻辑（可能是 SaTokenConfig 守卫范围过宽） |
+| Phase 4 合并后 TableQueryController 注入失败 | `git revert <phase4-merge-commit>` → 检查 @RestController 注解 + Service Bean 扫描 |
+| Phase 4 前端 data.html 白屏 | 纯前端改动，不影响后端安全。`git revert <phase4-merge-commit>` 后单独修复（大概率是 Vue 未正确引入或 setup 作用域问题） |
+| 白名单校验被绕过（发现新 SQL 注入） | 立即 `git revert` + 在 Service 层加更严格的标识符正则校验 |
+
+**原则：main 永远可部署，任何有问题的合并立即 revert，修复后重走分支流程。**
+
+### 17.6 每步合并后的必做动作
+
+```bash
+# 1. 拉最新 + 合并
+git checkout main && git pull origin main && git merge --no-ff <branch> -m "..."
+
+# 2. 全量编译
+mvn clean compile -q
+
+# 3. 全量测试
+mvn test -q
+
+# 4. 启动服务手工冒烟
+
+# 5. 推送远程
+git push origin main
+
+# 6. 通知下一步可以开始（或部署到生产环境）
+```
+
+### 17.7 Commit 消息规范
+
+| 前缀 | 说明 | 示例 |
+|------|------|------|
+| `feat(guard):` | 后端路由守卫 / 权限规则 | `feat(guard): SaTokenConfig /audit 整体强制 admin` |
+| `feat(nav):` | 前端导航 / 鉴权守卫 | `feat(nav): audit/conversations/files 仅 admin 可见` |
+| `feat(data):` | 业务数据表后台相关 | `feat(data): TableQueryService 白名单 + 动态SQL` |
+| `fix(js):` | 前端 JS bug 修复 | `fix(js): data.js setup 作用域错误` |
+| `docs:` | 文档更新 | `docs: 计划书 Phase3/4 补充` |
+
+**commit 消息格式**：`<type>(<scope>): <中文描述>`，scope 小写，描述具体到改动内容。
+
+### 17.8 执行顺序
+
+| 顺序 | 阶段 | 分支 | 预估耗时 | 依赖 |
+|------|------|------|---------|------|
+| **先** | Phase 3 权限收紧 | `feature/phase3-permission-tighten` | 15 分钟 | 无（纯配置 + 前端改动） |
+| **后** | Phase 4 业务数据表后台 | `feature/phase4-data-table-admin` | 2-3 小时 | Phase 3 完成（保证导航栏干净） |
+
+### 17.9 验收清单
+
+**Phase 3 验收**：
+- [ ] 非 admin 登录后，导航栏看不到"审计日志 / 对话轮次 / 文件管理 / 用户管理"
+- [ ] 非 admin 手动访问 `/audit/page` → 403 Forbidden
+- [ ] 非 admin 手动访问 `/conversations/page` → 403 Forbidden
+- [ ] 非 admin 手动输入 audit.html URL → 被 requireAdmin 跳回 index.html
+- [ ] 非 admin 访问 role.html / dept.html → 能看到表格数据，但新增/编辑/删除按钮隐藏
+- [ ] admin 访问所有页面 → 全部正常
+- [ ] `mvn clean compile` 零错误
+
+**Phase 4 验收**：
+- [ ] 导航栏出现"业务数据"入口（所有登录用户可见）
+- [ ] `GET /data/tables` → 返回 15 张 Sakila 业务表
+- [ ] `GET /data/film/schema` → 返回列元数据（列名/类型/可空/主键）
+- [ ] `GET /data/film/rows?keyword=ACADEMY` → WHERE 正确执行，返回 ACADEMY DINOSAUR
+- [ ] `GET /data/unknown_table/rows` → 403 Forbidden（白名单拦截）
+- [ ] `GET /data/film/export` → 下载 CSV，UTF-8 BOM，Excel 打开无乱码
+- [ ] 分页翻页：`page=1/size=20` → `page=2` → 数据不重复
+- [ ] 前端 data.html：左侧点 film → 右侧表格加载 → zebra 条纹正常
+- [ ] 前端关键字搜索 → 实时过滤 + 总数更新
+- [ ] `mvn clean compile` 零错误
+
+---
+
 ## 十四、一句话总结
 
 > 你的项目已经有了**相当扎实的安全底座**（数据权限 AST 改写引擎、统一响应、全局异常、SQL 安全流水线），但**P0 级明文密码**和**P1 级 PermissionRule 覆盖断裂**把这一切打回原形。修复这两个点，再补上审计日志 + RBAC 只读 + 数据管理台，安全系数不是十倍是二十倍。
