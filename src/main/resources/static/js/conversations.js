@@ -75,7 +75,7 @@ createApp({
         };
 
         onMounted(async () => {
-            const user = await DA.requireAuth();
+            const user = await DA.requireAdmin();
             if (!user) return;
 
             isAdmin = DA.isAdmin(user);
