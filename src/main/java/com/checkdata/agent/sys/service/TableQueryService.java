@@ -5,8 +5,8 @@ import jakarta.annotation.PostConstruct;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -25,7 +25,6 @@ import java.util.Set;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class TableQueryService {
 
     private static final int MAX_EXPORT_ROWS = 50000;
@@ -55,6 +54,13 @@ public class TableQueryService {
 
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
+
+    public TableQueryService(
+            @Qualifier("jdbcTemplate") JdbcTemplate jdbc,
+            DataSource dataSource) {
+        this.jdbc = jdbc;
+        this.dataSource = dataSource;
+    }
 
     private final Map<String, List<ColumnInfo>> schemaCache = new LinkedHashMap<>();
     private final Map<String, Long> rowCountCache = new LinkedHashMap<>();
