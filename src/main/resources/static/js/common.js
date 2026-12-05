@@ -372,6 +372,7 @@
         navItems.push({ key: 'skills', href: 'skills.html', icon: 'fa-bolt', text: 'Skills' });
         navItems.push({ key: 'role', href: 'role.html', icon: 'fa-user-shield', text: '角色' });
         navItems.push({ key: 'dept', href: 'dept.html', icon: 'fa-sitemap', text: '部门' });
+        navItems.push({ key: 'data', href: 'data.html', icon: 'fa-database', text: '业务数据' });
         if (isAdminUser) {
             navItems.push({ key: 'audit', href: 'audit.html', icon: 'fa-clipboard-list', text: '审计日志' });
             navItems.push({ key: 'conversations', href: 'conversations.html', icon: 'fa-comments', text: '对话轮次' });
