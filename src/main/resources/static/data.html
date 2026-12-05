@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>业务数据表 · Checkdata Agent</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗄️</text></svg>">
+    <link rel="stylesheet" href="css/common.css">
+    <link rel="stylesheet" href="css/data.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        (function () {
+            var t = localStorage.getItem('da-theme') === 'dark' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
+</head>
+<body>
+    <div id="da-data-app">
+        <div id="da-header-host"></div>
+
+        <main class="da-data-main">
+            <div class="da-data-layout">
+                <aside class="da-data-sidebar">
+                    <div class="da-sidebar-title">
+                        <i class="fas fa-database"></i> 业务数据表
+                        <span class="da-table-count">{{ tables.length }}</span>
+                    </div>
+                    <div class="da-sidebar-search">
+                        <i class="fas fa-search"></i>
+                        <input v-model="tableFilter" type="text" placeholder="搜索表名 / 标签...">
+                    </div>
+                    <div class="da-sidebar-list">
+                        <div v-for="t in filteredTables" :key="t.name"
+                             class="da-table-item"
+                             :class="{ active: selectedTable && selectedTable.name === t.name }"
+                             @click="selectTable(t)">
+                            <i class="fas fa-table da-table-icon"></i>
+                            <div class="da-table-info">
+                                <div class="da-table-name">{{ t.name }}</div>
+                                <div class="da-table-meta">{{ t.label }} · {{ t.rows }} 行 · {{ t.columns }} 列</div>
+                            </div>
+                        </div>
+                        <div v-if="filteredTables.length === 0" class="da-sidebar-empty">
+                            无匹配表
+                        </div>
+                    </div>
+                </aside>
+
+                <section class="da-data-content">
+                    <div v-if="!selectedTable" class="da-empty-state">
+                        <i class="fas fa-database"></i>
+                        <p>从左侧选择一张业务表开始浏览</p>
+                    </div>
+
+                    <template v-else>
+                        <div class="da-content-header">
+                            <div>
+                                <h2><i class="fas fa-table"></i> {{ selectedTable.name }}</h2>
+                                <div class="da-content-meta">
+                                    <span>{{ selectedTable.label }}</span>
+                                    <span class="da-dot">·</span>
+                                    <span>共 {{ total }} 行</span>
+                                    <span class="da-dot">·</span>
+                                    <span>{{ columns.length }} 列</span>
+                                </div>
+                            </div>
+                            <div class="da-content-actions">
+                                <div class="da-keyword-wrap">
+                                    <i class="fas fa-search"></i>
+                                    <input v-model="keyword" type="text" placeholder="关键字搜索所有文本列..."
+                                           @keyup.enter="goPage(1)" @clear="goPage(1)">
+                                </div>
+                                <button class="da-btn-primary" @click="goPage(1)" :disabled="loading">
+                                    <i class="fas fa-search"></i><span>查询</span>
+                                </button>
+                                <button class="da-btn-ghost" @click="exportCsv" :disabled="loading">
+                                    <i class="fas fa-file-export"></i><span>导出 CSV</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="da-schema-hint">
+                            <span v-for="c in columns" :key="c.name" class="da-col-chip"
+                                  :class="{ pk: c.primaryKey }" :title="c.name + ' : ' + c.typeName + (c.nullable ? ' (NULL)' : ' NOT NULL')">
+                                <i v-if="c.primaryKey" class="fas fa-key"></i>{{ c.name }}
+                            </span>
+                        </div>
+
+                        <div class="da-table-wrap">
+                            <table class="da-data-table">
+                                <thead>
+                                    <tr>
+                                        <th v-for="c in columns" :key="c.name"
+                                            :title="c.typeName + (c.nullable ? ' (NULL)' : ' NOT NULL')"
+                                            :class="{ pk: c.primaryKey }">
+                                            <i v-if="c.primaryKey" class="fas fa-key da-pk-icon"></i>{{ c.name }}
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-if="loading">
+                                        <td :colspan="columns.length" class="da-table-empty">
+                                            <i class="fas fa-spinner fa-spin"></i> 加载中...
+                                        </td>
+                                    </tr>
+                                    <tr v-else-if="rows.length === 0">
+                                        <td :colspan="columns.length" class="da-table-empty">
+                                            {{ keyword ? '无匹配数据' : '暂无数据' }}
+                                        </td>
+                                    </tr>
+                                    <tr v-else v-for="(row, idx) in rows" :key="idx">
+                                        <td v-for="c in columns" :key="c.name"
+                                            :class="{ pk: c.primaryKey, 'da-cell-null': row[c.name] === null }">
+                                            {{ formatCell(row[c.name]) }}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="da-data-pagination">
+                            <button :disabled="page <= 1 || loading" @click="goPage(page - 1)">
+                                <i class="fas fa-chevron-left"></i>
+                            </button>
+                            <span class="da-page-info">第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 条</span>
+                            <button :disabled="page >= totalPages || loading" @click="goPage(page + 1)">
+                                <i class="fas fa-chevron-right"></i>
+                            </button>
+                            <select v-model.number="size" @change="goPage(1)">
+                                <option :value="10">10 / 页</option>
+                                <option :value="20">20 / 页</option>
+                                <option :value="50">50 / 页</option>
+                                <option :value="100">100 / 页</option>
+                            </select>
+                        </div>
+                    </template>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script src="js/common.js"></script>
+    <script src="js/data.js"></script>
+</body>
+</html>
