@@ -1,0 +1,92 @@
+package com.checkdata.agent.sys.controller;
+
+import com.checkdata.agent.common.R;
+import com.checkdata.agent.sys.dto.TableQueryDTO;
+import com.checkdata.agent.sys.service.TableQueryService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/data")
+@RequiredArgsConstructor
+public class TableQueryController {
+
+    private final TableQueryService tableQueryService;
+
+    @GetMapping("/tables")
+    public R<List<Map<String, Object>>> listTables() {
+        return R.ok(tableQueryService.listTables());
+    }
+
+    @GetMapping("/{table}/schema")
+    public R<?> getSchema(@PathVariable String table) {
+        try {
+            return R.ok(tableQueryService.getSchema(table));
+        } catch (IllegalArgumentException e) {
+            return R.forbidden(e.getMessage());
+        }
+    }
+
+    @GetMapping("/{table}/rows")
+    public R<Map<String, Object>> pageQuery(
+            @PathVariable String table,
+            @Valid TableQueryDTO dto) {
+        try {
+            return R.ok(tableQueryService.pageQuery(table, dto));
+        } catch (IllegalArgumentException e) {
+            return R.forbidden(e.getMessage());
+        }
+    }
+
+    @GetMapping(value = "/{table}/export", produces = "text/csv;charset=UTF-8")
+    public ResponseEntity<byte[]> exportCsv(
+            @PathVariable String table,
+            @RequestParam(required = false) Integer limit) {
+        try {
+            List<Map<String, Object>> rows = tableQueryService.export(table, limit);
+            if (rows.isEmpty()) {
+                return ResponseEntity.ok()
+                        .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                        .body(new byte[0]);
+            }
+            StringBuilder sb = new StringBuilder();
+            List<String> cols = rows.get(0).keySet().stream().toList();
+            sb.append(String.join(",", cols)).append("\n");
+            for (Map<String, Object> row : rows) {
+                List<String> vals = new java.util.ArrayList<>();
+                for (String c : cols) {
+                    Object v = row.get(c);
+                    String s = v == null ? "" : v.toString();
+                    if (s.contains(",") || s.contains("\"") || s.contains("\n")) {
+                        s = "\"" + s.replace("\"", "\"\"") + "\"";
+                    }
+                    vals.add(s);
+                }
+                sb.append(String.join(",", vals)).append("\n");
+            }
+            byte[] bom = new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+            byte[] body = sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] out = new byte[bom.length + body.length];
+            System.arraycopy(bom, 0, out, 0, bom.length);
+            System.arraycopy(body, 0, out, bom.length, body.length);
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"" + table + ".csv\"")
+                    .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                    .body(out);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(403).body(e.getMessage().getBytes());
+        }
+    }
+}
