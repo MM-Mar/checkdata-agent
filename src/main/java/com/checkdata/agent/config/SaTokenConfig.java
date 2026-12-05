@@ -67,30 +67,21 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/api/skills/**")
                     .check(r -> requireAdminOnWrite());
 
-            // ConversationController (/conversations/**) — GET 放行，写操作 admin
+            // ConversationController (/conversations/**) — 整体强制 admin
             SaRouter.match("/conversations/**")
-                    .check(r -> requireAdminOnWrite());
+                    .check(r -> StpUtil.checkRole("admin"));
 
-            // SessionController (/session/**) — GET 放行，写操作 admin
+            // SessionController (/session/**) — 整体强制 admin
             SaRouter.match("/session/**")
-                    .check(r -> requireAdminOnWrite());
+                    .check(r -> StpUtil.checkRole("admin"));
 
-            // FileController (/api/files/**) — GET 放行，写操作 admin
+            // FileController (/api/files/**) — 整体强制 admin
             SaRouter.match("/api/files/**")
-                    .check(r -> requireAdminOnWrite());
+                    .check(r -> StpUtil.checkRole("admin"));
 
-            // AuditLogController (/audit/**) — GET-only 只读，所有登录用户可读；
-            //   数据范围隔离由 SysAuditLogService 内部按 admin/self 自动过滤
+            // AuditLogController (/audit/**) — 整体强制 admin
             SaRouter.match("/audit/**")
-                    .check(r -> {
-                        HttpServletRequest req = currentRequest();
-                        if (req != null) {
-                            String m = req.getMethod();
-                            if (!"GET".equalsIgnoreCase(m) && !"HEAD".equalsIgnoreCase(m) && !"OPTIONS".equalsIgnoreCase(m)) {
-                                StpUtil.checkRole("admin");
-                            }
-                        }
-                    });
+                    .check(r -> StpUtil.checkRole("admin"));
         })).addPathPatterns("/**");
     }
 
