@@ -1038,9 +1038,152 @@ feature/phase5-data-permission ──── Phase 5 权限收紧（1 commit，no
 
 ---
 
-## 十八、执行计划
+---
 
-### 17.1 前置条件：清理 main 分支
+## 十八、Phase 6 Bug 修复：业务数据表返回 + 历史对话按用户隔离
+
+### 18.1 问题描述
+
+| # | 现象 | 根因 |
+|---|------|------|
+| ① | 业务数据表页面无返回按键，点进去回不了聊天页 | data.html 页面顶部没单独做返回按钮；common.js 虽然有导航栏但部分角色（非 admin）看不到完整导航入口 |
+| ①' | 提示无匹配表，看不到数据 | sys_data_table_permission 表初始数据不全，或某角色的 can_query=0；listTables 返回空数组时前端未给出该角色暂无权限的友好提示 |
+| ② | 历史对话不按用户隔离，不同用户公用同一记录 | **双根因**：(a) /session/** 被 Phase 3 守卫为 admin-only，非 admin 调 /session/list 直接 403；(b) Agent 框架写入 checkdata_conversation 时未注入 user_id 字段（SessionService 按 userId 过滤后查询不到任何记录） |
+
+### 18.2 根因深挖（代码级）
+
+#### 问题① 导航 / 返回
+
+`
+common.js:369-381 navItems 构造:
+  navItems = [chat, skills, role, dept, data]   ← 所有登录用户可见
+  if (isAdminUser) navItems.push(audit, conversations, files, users)
+
+→ 理论上所有登录用户都能看到 chat/skills/role/dept/data 5 个入口
+→ data.html 页面 active='data' 标记应该正确高亮
+→ 仍需要补：data.html 页面顶部独立返回聊天快捷按钮（<button onclick=history.back()>）
+`
+
+#### 问题② 历史对话隔离
+
+`
+SaTokenConfig (Phase 3 收紧):
+  SaRouter.match('/session/**').checkRole('admin')
+  → 所有 /session/* 端点 admin-only，非 admin 的 chat.js 调 /session/list → 403
+
+SessionService.listConversations:
+  .eq(CheckdataConversation::getUserId, currentUserId)
+  → 但 Agent 框架运行时写入 checkdata_conversation 时 userId=null/空字符串
+  → 所有用户都查不到自己的会话（total>0 但 items=0）
+
+CheckdataSession (agentx_session):
+  → 表结构只有 conversation_id，无 user_id 字段
+  → 但这不是问题：agentx_session 是消息体存储，conversation 归属由 checkdata_conversation.user_id 决定
+`
+
+### 18.3 修复方案
+
+#### Fix 1：SaTokenConfig 路由调整（~5 行）
+
+`java
+// /session/** 拆分为：
+SaRouter.match(/session/list).checkLogin();                          // 所有人可查自己的
+SaRouter.match(/session/{conversationId}).checkLogin();             // 详情，Service 层再校验归属
+SaRouter.match(SaRouter.match(/session/**).notMatch(/session/list).notMatch(/session/))
+        .checkRole(admin);                                          // 删除等写操作 admin
+`
+
+#### Fix 2：SessionService / ConversationLogService 双重校验归属
+
+- getConversation(id)：查到 conversation 后 **校验 conversation.userId == StpUtil.getLoginId()**，不是本人 → 返回 null
+- loadOriginalMessages()：当前逻辑已依赖 conversationId 归属（因为 getConversation 会过滤），无需额外改
+- 需加一个 **admin 豁免**：admin 可看所有人的会话（用于 conversations.html 审计页面）
+
+#### Fix 3：Agent 运行时注入 userId
+
+这是核心修复。Agent 框架（Agentx / Spring AI Agent）在执行时需要知道当前登录用户。方案：
+
+`java
+// 方案 A：Sa-Token 在线程上下文传递（推荐）
+// 在 Agent 入口 Controller 里，把当前 userId 放进 ThreadLocal
+StpUtil.getLoginIdAsString() → 注入到 Agent 执行上下文
+
+// 方案 B：MCP 工具调用时传递（当前架构）
+// 已有 AuthService.getCurrentUserIdOrNull()
+// 让 Agent 在持久化 conversation 时调用 authService 获取当前用户
+
+// 方案 C（兜底）：在 CheckdataConversationListener / AgentStreamCallback 中
+// 拦截 conversation 保存事件，用当前请求的 SaToken 上下文补写 userId
+`
+
+**具体实现**：新增一个 ConversationUserIdInterceptor（HandlerInterceptor），把 StpUtil.getLoginIdAsString() 写入 request attribute。然后在 Agent 框架的 CheckdataConversation 保存回调里读取这个值，填入 userId 字段。
+
+#### Fix 4：data.html 前端体验补全（~15 行）
+
+| 改动 | 位置 | 内容 |
+|------|------|------|
+| 返回按钮 | data.html header-right | <button onclick=location.href='index.html' class=da-btn-ghost>返回聊天</button> |
+| 空表提示 | data.js loadTables | 如果 tables.value.length === 0，显示当前角色暂无业务数据表访问权限（用 tableFilter + keyword 同时为空判断） |
+| 无权限提示 | data.js loadTables | 后端返回 canExport=False 时在页面上给一个 toast 提示导出权限缺失（首次加载时提示一次即可） |
+
+### 18.4 改动文件清单
+
+| 文件 | 改动 | 行数 |
+|------|------|------|
+| config/SaTokenConfig.java | /session/** 拆分为 list/detail checkLogin + 写操作 admin | +5 -3 |
+| service/SessionService.java | 所有方法加 admin 豁免（admin 可看所有人）+ userId 归属校验 | +20 -5 |
+| sys/service/ConversationLogService.java | list/detail admin 豁免（已有 admin 判断，检查完整性） | 补 5 行 |
+| **新增** uth/ConversationUserIdBridge.java | Agent 执行时从 SaToken 上下文桥接 userId 到 conversation 保存 | ~50 行 |
+| 
+esources/static/data.html | header 追加返回聊天按钮 + data.js 追加空表提示 | +5 |
+| 
+esources/static/js/data.js | loadTables 空表友好提示 + canExport 首次加载 toast | +15 |
+| MySQL DDL | 修复 checkdata_conversation 历史数据的 user_id（UPDATE ... JOIN sys_user） | SQL |
+
+### 18.5 Commit 粒度
+
+`
+feature/phase6-bugfix-session-isolation ──── Phase 6 Bug 修复（2-3 commit）
+  │
+  ├── commit 1: fix(session): SaTokenConfig /session/** 拆分 + SessionService admin 豁免 + userId 归属校验
+  │   文件：SaTokenConfig.java + SessionService.java + ConversationLogService.java
+  │   内容：路由从 admin-only 改为查询 checkLogin + 写操作 admin + admin 可看所有人 + 本人校验
+  │
+  ├── commit 2: fix(session): ConversationUserIdBridge 注入 Agent 框架 conversation.userId
+  │   文件：新增 ConversationUserIdBridge.java + SessionService.java（写入点）
+  │   内容：拦截 Agent conversation 持久化事件 → 从 SaToken 取当前登录用户 → 注入 userId
+  │
+  └── commit 3: fix(frontend): data.html 返回按钮 + data.js 空表友好提示
+      文件：data.html + js/data.js
+      内容：返回聊天按钮 + 当前角色暂无权限空态 + canExport=false 首次 toast
+`
+
+### 18.6 验收矩阵
+
+| # | 场景 | 预期 |
+|---|------|------|
+| ① | admin 登录 → data.html → 点返回聊天按钮 | 跳回 index.html ✅ |
+| ② | analyst 登录 → data.html → 左侧表列表 | 正常显示 15 张表 ✅ |
+| ②' | employee 登录 → sys_data_table_permission 全 can_query=0 → data.html | 显示当前角色暂无业务数据表访问权限友好提示 ✅ |
+| ③ | analyst 登录 → 点新对话问一句 → 再点历史记录下拉 | 能看到自己的对话 ✅ |
+| ③' | analyst 登录 → 历史记录里打开别人的 conversationId | 返回 null / 404（不是本人的看不到）✅ |
+| ③'' | admin 登录 → 打开 conversations.html → 看所有人的对话 | 正常 ✅（admin 豁免） |
+| ④ | 新注册用户 → 登录 → 开始对话 → checkdata_conversation 表里 | user_id 字段 = 该用户 ID ✅ |
+
+### 18.7 历史数据补救
+
+`sql
+-- 把 checkdata_conversation 里 user_id 为空的历史记录关联到一个默认用户（或重新触发）
+-- 方案 A：关联到 admin（保守做法，不丢数据）
+UPDATE checkdata_conversation c
+JOIN sys_user u ON u.username = 'admin'
+SET c.user_id = CAST(u.id AS CHAR)
+WHERE c.user_id IS NULL OR c.user_id = '';
+`
+
+## 十九、执行计划
+
+### 19.1 前置条件：清理 main 分支
 
 ```bash
 # 确认 main 干净
@@ -1053,14 +1196,14 @@ git log --oneline -3   # 最新应该是 Step6 Phase3-5 合并后的 hotfix
 git fetch origin --prune
 ```
 
-### 17.2 分支命名规范
+### 19.2 分支命名规范
 
 | 类型 | 格式 | Phase 3/4 对应 |
 |------|------|---------------|
 | feature（权限收紧） | `feature/phase3-permission-tighten` | ✅ 本次 Phase 3 |
 | feature（新功能模块） | `feature/phase4-data-table-admin` | ✅ 本次 Phase 4 |
 
-### 17.3 详细分支 → Commit → 合并
+### 19.3 详细分支 → Commit → 合并
 
 ```
 main (HEAD) ──────────────────────────────────────────────────────────────── (始终 stable，可部署) ✅ 当前 HEAD=0c58b4a
@@ -1141,9 +1284,19 @@ main (HEAD) ──────────────────────�
       合并：
         git merge --no-ff feature/phase5-data-permission -m "Merge Phase5: 权限分层"
         git push origin main ✅ 已完成
+
+  └── [Phase 6] feature/phase6-bugfix-session-isolation ──── Bug 修复（30 min，3 commit，no-ff merge）
+      │
+      ├── commit 1: fix(session): SaTokenConfig /session/** 拆分 + SessionService admin 豁免 + userId 归属校验
+      ├── commit 2: fix(session): ConversationUserIdBridge 注入 Agent conversation.userId
+      └── commit 3: fix(frontend): data.html 返回聊天按钮 + data.js 空表友好提示
+
+      合并：
+        git checkout main && git merge --no-ff feature/phase6-bugfix-session-isolation -m "Merge Phase6: Bug 修复"
+        git push origin main
 ```
 
-### 18.4 合并策略
+### 19.4 合并策略
 
 | 分支 | 合并方式 | 原因 |
 |------|---------|------|
@@ -1161,7 +1314,7 @@ git push origin main
 mvn clean compile -q
 ```
 
-### 18.5 回滚预案
+### 19.5 回滚预案
 
 | 场景 | 操作 |
 |------|------|
@@ -1172,7 +1325,7 @@ mvn clean compile -q
 
 **原则：main 永远可部署，任何有问题的合并立即 revert，修复后重走分支流程。**
 
-### 18.6 每步合并后的必做动作
+### 19.6 每步合并后的必做动作
 
 ```bash
 # 1. 拉最新 + 合并
@@ -1192,7 +1345,7 @@ git push origin main
 # 6. 通知下一步可以开始（或部署到生产环境）
 ```
 
-### 18.7 Commit 消息规范
+### 19.7 Commit 消息规范
 
 | 前缀 | 说明 | 示例 |
 |------|------|------|
@@ -1204,14 +1357,14 @@ git push origin main
 
 **commit 消息格式**：`<type>(<scope>): <中文描述>`，scope 小写，描述具体到改动内容。
 
-### 18.8 执行顺序
+### 19.8 执行顺序
 
 | 顺序 | 阶段 | 分支 | 预估耗时 | 依赖 |
 |------|------|------|---------|------|
 | **先** | Phase 3 权限收紧 | `feature/phase3-permission-tighten` | 15 分钟 | 无（纯配置 + 前端改动） |
 | **后** | Phase 4 业务数据表后台 | `feature/phase4-data-table-admin` | 2-3 小时 | Phase 3 完成（保证导航栏干净） |
 
-### 18.9 验收清单
+### 19.9 验收清单
 
 **Phase 3 验收**：
 - [ ] 非 admin 登录后，导航栏看不到"审计日志 / 对话轮次 / 文件管理 / 用户管理"
