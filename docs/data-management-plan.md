@@ -602,3 +602,56 @@ customer / inventory / film 无 dept_id，需要额外策略。
   sys_user_role/sys_user_dept: analyst 重新归属市场部 + 跨绑
 `
 
+
+### 6.10 Phase A+B 完成：TableQueryService 接入 DataScopeRewriter（2026-12-07 ✅）
+
+#### Phase A 详情
+
+| 改动 | 文件 | 说明 |
+|------|------|------|
+| 注入 DataScopeRewriter + DataScopeResolver | TableQueryService.java | 构造函数新增两个依赖 |
+| 新增 rewriteWithScope() 辅助方法 | TableQueryService.java | resolve→rewrite，异常时追加 WHERE 1=0 |
+| pageQuery countSql rewrite | TableQueryService.java | count 查询也按权限过滤 |
+| pageQuery 主查询 rewrite | TableQueryService.java | 分页数据按权限过滤 |
+| export rewrite | TableQueryService.java | 导出数据按权限过滤 |
+| getOverview 11 处 SQL rewrite | TableQueryService.java | 聚合/趋势/TopN 全部按权限过滤 |
+
+#### 安全加固
+
+| 改动 | 文件 | 原 | 新 |
+|------|------|----|----|
+| BusinessMasterDataPermissionRule SELF | BusinessMasterDataPermissionRule.java | 抛 RewriteException → 被 catch 后裸奔 ❌ | 注入 WHERE 1=0 安全拒绝 ✅ |
+
+#### Phase B 详情
+
+| 改动 | 文件 | 原 | 新 |
+|------|------|----|----|
+| /data/** 路由守卫 | SaTokenConfig.java | checkRole("admin") 整体强制 admin | equireAdminOnWrite() GET→checkLogin ✅ |
+
+#### 效果验证（SQL 注入示例）
+
+| 用户 | dataScope | 访问 payment pageQuery | 实际执行 SQL | 可见条数 |
+|------|-----------|----------------------|-------------|---------|
+| admin | ALL | SELECT * FROM payment | SELECT * FROM payment (无注入) | **16,044** |
+| sh_mgr 上海分公司经理 | DEPT_AND_SUB(210) | SELECT * FROM payment | SELECT * FROM payment WHERE dept_id IN (210,211,212,213) | **3,993** |
+| analyst_test 上海分析员 | DEPT(211+212+213) | SELECT * FROM payment | SELECT * FROM payment WHERE dept_id IN (211,212,213) | **3,993** |
+| sh_market 上海市场专员 | DEPT(211+212+213) | SELECT * FROM payment | SELECT * FROM payment WHERE dept_id IN (211,212,213) | **3,993** |
+| sh_sales 上海销售员 | SELF(20) | SELECT * FROM payment | SELECT * FROM payment WHERE user_id = 20 | **3,993** (自己的) |
+| sh_service 上海售后员 | SELF(32) | SELECT * FROM payment | SELECT * FROM payment WHERE user_id = 32 | **0** (正确！) |
+| sh_sales 上海销售员 | SELF(20) | SELECT * FROM customer | SELECT * FROM customer WHERE 1=0 | **0** ❌ SELF 拒绝 |
+
+#### 两条查询路径现在统一了
+
+`
+路径 A: AI 聊天 → ExecuteSqlTool → DataScopeRewriter → ✅ 一直有效
+路径 B: 页面查询 → TableQueryService → DataScopeRewriter → ✅ Phase A 后也有效
+`
+
+#### 提交
+
+`
+44909bf feat(dataScope): Phase A+B - TableQueryService接入DataScopeRewriter + SaToken放开/data
+分支: feat/dept-restructure-permission-matrix
+3 files changed, 63 insertions(+), 32 deletions(-)
+`
+
