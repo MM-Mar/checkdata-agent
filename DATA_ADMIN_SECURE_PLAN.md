@@ -490,3 +490,333 @@ Step 7: 补 S 级（已有 sys_*）的审计 + 脱敏 + 数据权限  ← 最后
 | sys_role.data_scope 当前值全是 DEPT，admin 也是 | 高 | 先把 admin 的 data_scope 更新为 ALL（SQL patch），否则 admin 自己也会被 DEPT 过滤挡住 |
 | 通用基类 AbstractDataService 在某些特殊场景不够灵活 | 低 | 基类提供 hook 方法（beforeSave/afterSave），特殊表 override |
 | 前端 data.html 复杂度高（动态权限 + 表结构感知） | 中 | 后端先做 `/api/data/tables` 接口返回表结构，前端根据返回动态生成，不硬编码列 |
+---
+
+## 十一、Phase 5 — 业务数据表权限分层收紧 ✅ 已完成
+
+> 完成时间：2026-12-06
+> Commit： c58b4a（merge） / 221971（feat） / 9ad434d（fix）
+
+### 完成内容
+
+| 项 | 改动 |
+|----|------|
+| SaTokenConfig | /data/** 查询登录放行；/data/*/export 仅 admin |
+| TableQueryService | 读取 sys_data_table_permission（ole_code, table_name, can_query, can_export）缓存校验 |
+| 前端 data.html | 导出按钮 -if="canExport"（后端按角色返回） |
+| JdbcTemplate 修复 | 原来注入了 PostgreSQL 的 JdbcTemplate 导致所有表白名单 skip，修正为 MySQL 的 |
+
+### 遗留问题（→ Phase 7 继续）
+
+- ❌ 业务数据表目前只有**查询**能力，没有 CRUD
+- ❌ 没有**字段级**敏感权限（整表放行后所有列裸奔）
+- ❌ 没有 Excel **导入导出**
+- ❌ 前端 data.html 导航栏 bug（data.js 调 enderHeader 方式错了，Phase 6 已修）
+
+---
+
+## 十二、Phase 6 — Bug 修复（会话隔离 + 前端布局） ✅ 已完成
+
+> 完成时间：2026-12-06
+> Commits：657db86 / 9381a82 / 9ae146b / 9ad630 / merge 3749e9
+
+### 修复清单
+
+| Bug | 根因 | 修复 |
+|-----|------|------|
+| /session/** GET 被 admin-only 挡住 | SaTokenConfig 整体 admin 守卫 | GET → checkLogin；写操作 → admin |
+| 历史对话所有人共享 | agentx 写 conversation 时 user_id=NULL | 新增 ConversationUserIdBridge + AgentController.doFinally() 桥补写 |
+| SessionService admin 看不了所有人 | 强制 userId 过滤 | admin 豁免逻辑 |
+| data.html 无返回按钮 | 独立 sidebar 风格断裂 | 去掉 sidebar，改为顶部卡片网格（和 role.html 统一） |
+| data.html 导航栏消失 | data.js 调 DA.renderHeader(el, user, 'key') 错误 | 改为 innerHTML = DA.renderHeader({ active: 'data', user }) + indHeaderEvents() |
+
+### 历史数据补救（一次性 SQL）
+
+`sql
+-- 文件：src/main/resources/db/phase6_backfill_user_id.sql
+-- 说明：agentx_conversation 已有脏数据（user_id IS NULL）
+-- 策略三选一：
+--   A. 全部归属 admin（先查 admin 的 user_id，再 UPDATE）
+--   B. 全部标记 -1（只有 admin 能看到）
+--   C. 不处理（SessionService admin 已豁免，后续 bridge 自动补新数据）
+`
+
+---
+
+## 十三、Phase 7 — 业务数据增强（CRUD + 敏感字段 + Excel）
+
+> 新需求来源：2026-12-06 用户提出
+> 状态：📋 计划书已写入，等待用户确认关键决策点
+
+### 🔴 待用户确认的决策点
+
+| # | 决策 | 选项 | 默认建议 |
+|---|------|------|----------|
+| Q1 | 展示什么数据？ | [A] Sakila 15 张示例库表 / [B] 真实业务表（先扫描 DB）/ [C] 混合 | [A] Sakila（已有白名单，payment 表做财务展示很合适） |
+| Q2 | 敏感字段策略？ | [1] 返回脱敏值（email→a\*\*\@\*\*\*）/ [2] 直接返回 null / [3] 脱敏 + 可点开查看详情 | [1] 脱敏（通用做法，审计可追溯） |
+| Q3 | Excel 导入？ | [Y] 需要 / [N] 先不做 | [Y] 需要（管理员批量导入业务数据） |
+
+### 3.1 现状快照（设计基础）
+
+`
+┌─ 白名单 15 张 Sakila 表 ─────────────────────────────┐
+│ actor(200) | address | category | city | country   │
+│ customer | film | film_actor | film_category        │
+│ film_text | inventory | language | payment(16k+)    │
+│ rental | store                                       │
+└────────────────────────────────────────────────────┘
+
+┌─ 已有接口 ──────────────────────────────────────────┐
+│ GET  /data/tables          → 表列表 + 行数 + 权限   │
+│ GET  /data/{table}/schema  → 列信息                 │
+│ GET  /data/{table}/rows    → 分页查询 + keyword     │
+│ GET  /data/{table}/export  → CSV 导出（admin-only） │
+└────────────────────────────────────────────────────┘
+
+┌─ 已有权限模型 ──────────────────────────────────────┐
+│ 路由层：GET checkLogin / 写操作 admin                │
+│ 数据层：sys_data_table_permission (role, table,       │
+│         can_query, can_export)                        │
+└────────────────────────────────────────────────────┘
+
+┌─ 缺失 ──────────────────────────────────────────────┐
+│ ❌ POST /data/{table}/rows   新增                    │
+│ ❌ PUT  /data/{table}/rows   修改                    │
+│ ❌ DELETE /data/{table}/rows 删除                    │
+│ ❌ 字段级权限（敏感字段脱敏/隐藏）                    │
+│ ❌ Excel 导入（EasyExcel）                            │
+│ ❌ 前端 CRUD UI（新增/编辑/删除按钮 + 弹窗）          │
+└────────────────────────────────────────────────────┘
+`
+
+### 3.2 Commit 粒度计划（4 个 commit）
+
+#### Commit 1：后端 CRUD + 权限双层守卫
+
+`
+改动文件：
+├─ SaTokenConfig.java
+│   + /data/** POST/PUT/DELETE → 强制 admin（新增路由守卫）
+│   当前：
+│     GET  /data/**     → checkLogin
+│     GET  /data/*/export → admin
+│   新增：
+│     POST /data/**     → admin
+│     PUT  /data/**     → admin
+│     DELETE /data/**   → admin
+│
+├─ TableQueryService.java
+│   + 新增 insertRow(table, data)
+│       校验：表在白名单 / 字段名白名单（防 SQL 注入）
+│       跳过自增主键列（由 DB 生成）
+│       执行 INSERT INTO {table} ({cols}) VALUES ({?}...)
+│       返回新行（重查一次）
+│
+│   + 新增 updateRow(table, pkValue, data)
+│       校验：表 + 字段白名单 + 必须提供主键值
+│       执行 UPDATE {table} SET col1=?, col2=? WHERE {pk}=?
+│       返回更新后行
+│
+│   + 新增 deleteRow(table, pkValue)
+│       校验：表 + 主键存在
+│       执行 DELETE FROM {table} WHERE {pk}=?
+│       返回影响行数
+│
+└─ TableQueryController.java
+    + POST   /data/{table}/rows        → insertRow
+    + PUT    /data/{table}/rows/{pk}   → updateRow
+    + DELETE /data/{table}/rows/{pk}   → deleteRow
+`
+
+#### Commit 2：前端 CRUD UI
+
+`
+改动文件：
+├─ data.html
+│   + 表格每行操作列：[✏️ 编辑] [🗑️ 删除]（admin 可见）
+│   + 顶部操作栏：[➕ 新增]（admin 可见）
+│   + 新增/编辑弹窗组件（动态表单，从 schema 生成）
+│
+├─ data.js
+│   + openCreate(table)         → 生成空白表单（从 schema 动态生成）
+│   + openEdit(table, row)      → 填入当前行值
+│   + submitCreate/update       → POST/PUT 调用 + 刷新
+│   + confirmDelete             → DELETE + 刷新
+│   + 非 admin 用户隐藏增删改按钮（从后端 canCreate/canUpdate/canDelete 控制）
+│
+└─ data.css
+    + 弹窗遮罩 + 弹窗容器 + 表单样式
+    + 操作列按钮样式
+`
+
+#### Commit 3：敏感字段权限分层
+
+`
+新增文件：
+├─ src/main/resources/db/sys_data_column_permission.sql  → DDL
+
+改动文件：
+├─ TableQueryService.java
+│   + 新增 columnPermCache（按 role + table + column 缓存）
+│   + pageQuery / export 返回前：
+│       对非 admin 用户，检查每列的 is_sensitive
+│       敏感列 → 返回脱敏值（email→a***@*** / amount→*** / NULL→null）
+│       admin 查看完整值
+│   + schema() 返回追加 is_sensitive 字段（前端显示 🔒 标识）
+│
+├─ TableQueryController.java
+│   无需改 — pageQuery 内部已处理
+│
+├─ data.html / data.js
+│   + schema 标签显示 🔒 小锁图标（管理员可见，普通用户看到脱敏值）
+│   + 行内编辑弹窗：敏感字段用 type=password 或灰显（仅 admin 可编辑）
+│
+└─ 敏感字段预置规则（Phase 7 结束后手动执行）：
+    customer.email              → 脱敏
+    payment.amount              → 脱敏
+    staff.email / staff.password → 脱敏
+    film.description            → 否（非敏感）
+    actor.first_name/last_name → 否（公开身份）
+    address.phone               → 脱敏
+    address.district            → 否（公开地址片段）
+    country/city                → 否（公开地理位置）
+`
+
+#### Commit 4：Excel 导入导出（EasyExcel）
+
+`
+改动文件：
+├─ pom.xml
+│   + 新增 easyexcel 依赖（com.alibaba:easyexcel:3.3.4）
+│
+├─ TableQueryService.java
+│   + exportExcel(table, limit) → EasyExcel 写 .xlsx
+│       敏感字段脱敏（复用 export() 的脱敏逻辑）
+│       表头用中文列名（TABLE_LABELS 或新 COLUMN_LABELS）
+│
+│   + importExcel(table, inputStream) → EasyExcel 读 .xlsx
+│       校验：文件头列名和 schema 匹配
+│       跳过主键列（自增）和敏感列（admin 手动补）
+│       批量 INSERT（分批 100 行/批）
+│       返回导入结果（成功 N 行 + 失败行明细）
+│
+├─ TableQueryController.java
+│   + GET  /data/{table}/export-excel  → 下载 .xlsx
+│   + POST /data/{table}/import-excel → multipart/form-data
+│
+├─ SaTokenConfig.java
+│   + GET  /data/*/export-excel → admin（已有 export admin 逻辑，新路径追加）
+│   + POST /data/*/import-excel → admin（新增）
+│
+├─ data.html / data.js
+│   + 顶部 [📤 导出Excel] [📥 导入Excel] 按钮（admin-only 显示）
+│   + 导入：文件选择 + 预览前 5 行 + 确认导入 + 结果 Toast
+│   + 导出：直接下载（带当前 keyword 过滤条件）
+│
+└─ 可选：导入前模板下载
+    GET /data/{table}/template-excel → 只有表头的空 xlsx
+`
+
+### 3.3 权限分层矩阵（Phase 7 完成后）
+
+| 操作 | 路由 | admin | 其他登录用户 | 匿名 |
+|------|------|:-----:|:----------:|:----:|
+| 表列表 | GET /data/tables | ✅ | ✅（按 can_query） | ❌ 401 |
+| Schema | GET /data/{t}/schema | ✅ 含敏感标 | ✅ 不含敏感列 | ❌ 401 |
+| 分页查询 | GET /data/{t}/rows | ✅ 完整值 | ✅ 敏感列脱敏 | ❌ 401 |
+| CSV 导出 | GET /data/{t}/export | ✅ 完整值 | ❌ 403 | ❌ 403 |
+| Excel 导出 | GET /data/{t}/export-excel | ✅ 完整值 | ❌ 403 | ❌ 403 |
+| Excel 导入 | POST /data/{t}/import-excel | ✅ | ❌ 403 | ❌ 403 |
+| 新增行 | POST /data/{t}/rows | ✅ | ❌ 403 | ❌ 403 |
+| 修改行 | PUT /data/{t}/rows/{pk} | ✅ | ❌ 403 | ❌ 403 |
+| 删除行 | DELETE /data/{t}/rows/{pk} | ✅ | ❌ 403 | ❌ 403 |
+
+### 3.4 敏感字段预置清单（Sakila 15 表版）
+
+| 表 | 敏感字段 | 脱敏规则 | 说明 |
+|----|---------|---------|------|
+| customer | email | a***@*** | 个人邮箱 |
+| customer | address_id | 不脱敏 | 关联键，非隐私 |
+| customer | last_update | 不脱敏 | 时间戳 |
+| payment | amount | **** | 金额（高敏感） |
+| payment | customer_id / staff_id / rental_id | 不脱敏 | 关联键 |
+| address | phone | ***-**** | 电话号码 |
+| staff | email | a***@*** | 邮箱 |
+| staff | password | ❌ 不可查 | 密码哈希绝不能导出 |
+| staff | picture | 不脱敏 | 二进制头像 |
+| actor | first_name / last_name | 不脱敏 | 演员公开身份 |
+| film | description | 不脱敏 | 影片描述 |
+| payment 以外所有金额字段 | — | 不脱敏 | 只有 payment.amount 敏感 |
+
+### 3.5 新增/修改文件汇总
+
+`
+Commit 1（CRUD 后端）:
+  修改: SaTokenConfig.java                      — /data/** POST/PUT/DELETE → admin
+  修改: TableQueryService.java                  — + insertRow / updateRow / deleteRow
+  修改: TableQueryController.java               — + 3 个路由
+
+Commit 2（前端 CRUD UI）:
+  修改: data.html                               — 行操作列 + 新增/编辑弹窗
+  修改: data.js                                 — CRUD 事件处理 + 弹窗逻辑
+  修改: data.css                                — 弹窗 + 操作列样式
+
+Commit 3（敏感字段）:
+  新增: src/main/resources/db/sys_data_column_permission.sql — DDL
+  修改: TableQueryService.java                  — 字段级脱敏 + schema 加敏感标记
+  可能改: data.html / data.js                   — 敏感列 🔒 图标（如需要）
+
+Commit 4（Excel 导入导出）:
+  修改: pom.xml                                 — + easyexcel 依赖
+  修改: TableQueryService.java                  — + exportExcel / importExcel
+  修改: TableQueryController.java               — + export-excel / import-excel
+  修改: SaTokenConfig.java                      — + import-excel → admin
+  修改: data.html / data.js                     — 导入导出按钮 + 文件选择 UI
+`
+
+### 3.6 验证清单（Phase 7 全量）
+
+| # | 验证 | 预期 |
+|:-:|------|------|
+| 1 | admin 新增 customer（POST /data/customer/rows） | ✅ 成功，返回新行 |
+| 2 | admin 修改 payment.amount | ✅ 成功 |
+| 3 | admin 删除 actor | ✅ 成功 |
+| 4 | 非 admin 用户直接 POST /data/customer/rows | ❌ 403 Sa-Token 拦截 |
+| 5 | admin API 传不存在的表名 | ❌ 400 "table not in whitelist" |
+| 6 | admin API 传不存在的列名 | ❌ SQL 执行失败 + 友好错误 |
+| 7 | 普通用户查 customer → email 列 | ✅ 脱敏显示 a***@*** |
+| 8 | admin 查 customer → email 列 | ✅ 完整值 |
+| 9 | 普通用户导出 CSV | ❌ 403（Phase 5 已有） |
+| 10 | admin 导出 CSV → email 列 | ✅ 完整值（CSV 也是 admin-only） |
+| 11 | admin 导出 Excel → email 列 | ✅ 完整值 |
+| 12 | admin 导入 Excel 模板（空表头） | ✅ 可下载 |
+| 13 | admin 导入正常 Excel → payment.amount | ✅ 成功入库 |
+| 14 | admin 导入 Excel → staff.password 列 | ✅ 自动跳过（敏感字段） |
+| 15 | 非 admin 导入 Excel | ❌ 403 |
+| 16 | 前端 data.html（admin） | 每行有编辑/删除按钮，顶部有新增/导入/导出 |
+| 17 | 前端 data.html（普通用户） | 无增删改按钮，表格只读，敏感列已脱敏 |
+
+### 3.7 风险 & 缓解
+
+| 风险 | 概率 | 缓解 |
+|------|:----:|------|
+| 通用 CRUD 接口被用来刷数据（攻击者拿到 admin） | 中 | write 操作统一走审计日志（Phase 2 @AuditLog 切面），慢查询拦截（Phase 2 PageSizeLimitInterceptor 类似的写入次数限制） |
+| Excel 导入文件过大撑爆内存 | 高 | EasyExcel sax 模式流式读，分批 100 行/批 DB insert，上限 100MB |
+| sensitive 判断需要手动维护 | 低 | sys_data_column_permission 表 DDL 提供初始化脚本，SQL 可反复执行 |
+| 导入时 Excel 列名和 schema 不匹配 | 中 | 严格校验文件头，返回"第几列不匹配"的详细错误提示 |
+| 用户通过"先导出→改值→再导入"绕行权限 | 低 | admin-only 才能 export+import，本身就有审计 |
+
+---
+
+## 十四、全局状态速查表（到 Phase 7 为止）
+
+| Phase | 内容 | 状态 |
+|:-----:|------|:----:|
+| 1 | RBAC 只读改造（role/dept/skills GET 放行，写操作 admin） | ✅ |
+| 2 | 安全基础设施（Sa-Token 拦截器 + 静态资源白名单） | ✅ |
+| 3 | 权限收紧（审计/对话/文件 admin-only；SessionService admin 豁免） | ✅ |
+| 4 | 业务数据表后台（data.html/data.js/data.css 左右两栏 + 15 表白名单） | ✅ |
+| 5 | 数据表权限分层（sys_data_table_permission + SaTokenConfig export admin + JdbcTemplate 修复） | ✅ |
+| 6 | Bug 修复（会话隔离双根因 + data.html 统一布局 + renderHeader 调用方式） | ✅ |
+| **7** | **业务数据增强（CRUD + 敏感字段 + Excel）** | **📋 计划书已写入** |
+
