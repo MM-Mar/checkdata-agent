@@ -71,9 +71,17 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/conversations/**")
                     .check(r -> StpUtil.checkRole("admin"));
 
-            // SessionController (/session/**) — 整体强制 admin
+            // SessionController (/session/**) — GET checkLogin + 写操作 admin
             SaRouter.match("/session/**")
-                    .check(r -> StpUtil.checkRole("admin"));
+                    .check(r -> {
+                        HttpServletRequest req = currentRequest();
+                        String method = req != null ? req.getMethod() : "GET";
+                        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {
+                            StpUtil.checkLogin();
+                        } else {
+                            StpUtil.checkRole("admin");
+                        }
+                    });
 
             // FileController (/api/files/**) — 整体强制 admin
             SaRouter.match("/api/files/**")
