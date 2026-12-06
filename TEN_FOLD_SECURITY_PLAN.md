@@ -42,6 +42,12 @@
 
 ---
 
+## 十四、一句话总结
+
+> 你的项目已经有了**相当扎实的安全底座**（数据权限 AST 改写引擎、统一响应、全局异常、SQL 安全流水线），但**P0 级明文密码**和**P1 级 PermissionRule 覆盖断裂**把这一切打回原形。修复这两个点，再补上审计日志 + RBAC 只读 + 数据管理台，安全系数不是十倍是二十倍。
+
+---
+
 ## 一、🔴 P0 级漏洞：密码明文存储 + 明文比对
 
 ### 现状证据
@@ -651,7 +657,7 @@ git push origin main
 
 ---
 
-## 十五、Phase 3 权限收紧（前后端对齐）
+## 十五、Phase 3 权限收紧（前后端对齐） ✅ 已完成
 
 ### 15.1 需求背景
 
@@ -736,6 +742,15 @@ if (isAdminUser) {
 
 ### 15.6 Phase 3 权限矩阵（收紧后）
 
+> ✅ **已完成 Commit**: 98ef8a4 merge + 61c151b SaTokenConfig + 330059c 前端守卫
+> 
+> **踩坑记录**（合并后发现，非漏洞）：
+> /api/files/upload 只有 POST handler，无 GET handler。Spring MVC 在 DispatcherServlet 找不到匹配 Controller 方法时，SaInterceptor.preHandle() 根本不会被调用 → GET /api/files/upload 返回 HTTP=200 code=500（Request method not supported）。
+> 这不是漏洞：有效端点 GET /api/files / POST /api/files/upload / GET /api/files/{fileId}/preview 全部被正确拦截返回 401。SaTokenConfig 路由规则本身正确。
+> 
+> **验证命令**：未登录状态直接调用 → 有效端点 401，无效端点 HTTP 200 但 code=500（Spring 业务层错误，非权限绕过）。
+
+
 | 路径 | 非 admin 登录 | admin |
 |------|--------------|-------|
 | `/sys/role/**` GET | ✅ 可看 | ✅ 可看 |
@@ -750,7 +765,7 @@ if (isAdminUser) {
 
 ---
 
-## 十六、Phase 4 业务数据表后台（全新功能）
+## 十六、Phase 4 业务数据表后台（全新功能） ✅ 已完成
 
 ### 16.1 需求背景
 
@@ -896,6 +911,121 @@ public PageResult<Map<String, Object>> pageQuery(String table, TableQueryDTO dto
 
 ### 16.6 安全红线再强调
 
+### 16.7 🐛 上线后紧急修复：DataSourceConfig
+
+> ✅ **已完成 Commit**: 9ad434d
+> 
+> **根因**：Spring AI PgVector Starter 在 PgVectorConfig 中注册了一个 JdbcTemplate Bean（名字 pgVectorJdbcTemplate）。Spring Boot JdbcTemplateAutoConfiguration 上有 @ConditionalOnMissingBean(JdbcTemplate.class)，容器中已存在 JdbcTemplate Bean → **MySQL JdbcTemplate 根本没被创建**。
+> TableQueryService 注入到了 pgvector 的 JdbcTemplate → 启动时所有 15 张表白名单 skip table xxx: bad SQL grammar（PG 语法查不到 MySQL 表）。
+> 
+> **修复**（1 新文件 + 1 修改，共 ~30 行）：
+> `java
+> // 新增 DataSourceConfig.java
+> @Configuration
+> public class DataSourceConfig {
+>     @Bean(name = jdbcTemplate)
+>     public JdbcTemplate jdbcTemplate(DataSource dataSource) {
+>         return new JdbcTemplate(dataSource);  // Spring Boot 自动配置的 MySQL DataSource
+>     }
+> }
+> 
+> // TableQueryService.java 注入改为 @Qualifier(jdbcTemplate)
+> public TableQueryService(
+>         @Qualifier(jdbcTemplate) JdbcTemplate jdbc,
+>         DataSource dataSource) { ... }
+> `
+> 
+> **为什么 DataSource 没被抢占？** PgVectorConfig 只注册了 JdbcTemplate，DataSourced 仍由 Spring Boot 的 HikariAutoConfiguration 自动配置 → JDBC MetaData 查询（loadColumns()）一直正常，只是 SQL 执行走了 pgvector。
+> 
+> **通用解法**（如果以后再遇到同名 Bean 冲突）：
+> `ash
+> # 在 application.yml 排除冲突的 auto-configuration
+> spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration
+> `
+
+---
+
+## 十七、Phase 5 业务数据表权限分层（L2 路由级 + L3 配置表） ✅ 已完成
+
+### 17.1 需求背景
+
+用户原需求「权限后续再定」。现在明确为：4 角色 admin / manager / analyst / employee，analyst / employee 无导出权限。同时保留未来灵活调整空间（表级、列级、行级）。
+
+### 17.2 设计：三层递进
+
+| 层级 | 实现 | 粒度 | 说明 |
+|------|------|------|------|
+| **L2 路由级** | SaTokenConfig /data/** 拆分为查询 + 导出各自守卫 | 路由 | 查询 /data/tables /data/*/schema /data/*/rows → checkLogin()<br>导出 /data/*/export → checkRole('admin') |
+| **L3 配置表** | sys_data_table_permission | role × table | 4 角色 × 15 表 = 60 行，字段 can_query / can_export<br>@PostConstruct 加载到 
+olePermCache |
+| **Service 层** | TableQueryService listTables 过滤 + getSchema/pageQuery/export 运行时校验 | 方法 | listTables() 按当前用户角色过滤可见表<br>canQuery(table) / canExport(table) 不满足抛 SecurityException |
+
+### 17.3 改动文件清单
+
+| 文件 | 改动 | 行数 |
+|------|------|------|
+| config/SaTokenConfig.java | /data/** 拆分为 checkLogin + /data/*/export checkRole(admin) | +7 -1 |
+| sys/service/TableQueryService.java | 新增 
+olePermCache + loadPermCache() + canQuery/Export + Service 层校验 + DataTablePerm 内部类 | +82 -5 |
+| 
+esources/static/js/data.js | canExportSelected computed + exportCsv 前置检查 | +9 -1 |
+| 
+esources/static/data.html | 导出按钮 -if=canExportSelected | +1 |
+| MySQL DDL | 新建 sys_data_table_permission 表 + 60 行初始数据 | 0 文件（SQL 执行） |
+
+### 17.4 初始权限数据
+
+`sql
+INSERT IGNORE INTO sys_data_table_permission (role_code, table_name, can_query, can_export)
+SELECT r.code, t.table_name,
+    CASE WHEN r.code IN ('admin','manager') THEN 1 ELSE 1 END,
+    CASE WHEN r.code IN ('admin','manager') THEN 1 ELSE 0 END
+FROM sys_role r CROSS JOIN (
+    SELECT 'actor' table_name UNION ALL SELECT 'address' ... /* 15 张表 */
+) t WHERE r.code IN ('admin','manager','analyst','employee');
+`
+
+| 角色 | 可见表 | 查询 | 导出 |
+|------|--------|------|------|
+| admin | 15 | ✅ | ✅ |
+| manager | 15 | ✅ | ✅ |
+| analyst | 15 | ✅ | ❌ |
+| employee | 15 | ✅ | ❌ |
+
+### 17.5 灵活调整（后续可直接改表）
+
+`sql
+-- 只让 employee 看 3 张表
+UPDATE sys_data_table_permission SET can_query=0
+  WHERE role_code='employee' AND table_name NOT IN ('actor','film','customer');
+
+-- 让 analyst 也能导出
+UPDATE sys_data_table_permission SET can_export=1 WHERE role_code='analyst';
+`
+
+改完重启应用生效（@PostConstruct 重新加载缓存）。
+
+### 17.6 Commit 粒度
+
+`
+feature/phase5-data-permission ──── Phase 5 权限收紧（1 commit，no-ff merge）
+  │
+  └── commit: feat(phase5): SaTokenConfig export admin + TableQueryService sys_data_table_permission 缓存校验 + 前端导出按钮 v-if canExport
+      改动：4 个文件（上面 17.3 清单） + MySQL 执行 DDL
+`
+
+### 17.7 Phase 5 验收矩阵
+
+`
+[admin]    GET /data/actor/export → HTTP=200 CSV BOM ✅
+[analyst]  GET /data/actor/export → HTTP=403 无权限 ✅
+[employee] GET /data/actor/export → HTTP=403 无权限 ✅
+[analyst]  GET /data/tables       → code=200 canExport=False ✅
+[employee] GET /data/tables       → code=200 canExport=False ✅
+`
+
+
+
 > **为什么不能让用户直接传 SQL？**
 > 这是 Text2SQL Agent 的核心护城河。业务数据表后台是**只读浏览**，永远不做"用户写 SQL 执行"。如果要动态查询，也必须把 WHERE 条件限定在白名单列 + 参数化值。
 >
@@ -908,7 +1038,7 @@ public PageResult<Map<String, Object>> pageQuery(String table, TableQueryDTO dto
 
 ---
 
-## 十七、执行计划
+## 十八、执行计划
 
 ### 17.1 前置条件：清理 main 分支
 
@@ -933,15 +1063,15 @@ git fetch origin --prune
 ### 17.3 详细分支 → Commit → 合并
 
 ```
-main (HEAD) ──────────────────────────────────────────────────────────────── (始终 stable，可部署)
+main (HEAD) ──────────────────────────────────────────────────────────────── (始终 stable，可部署) ✅ 当前 HEAD=0c58b4a
   │
   ├── [Phase 3] feature/phase3-permission-tighten ──── 权限收紧（15 min，2 commit，no-ff merge）
   │   │
-  │   ├── commit 1: feat(guard): SaTokenConfig /audit /conversations /session /api/files 整体强制 admin
+  │   ├── commit 1: feat(guard): SaTokenConfig /audit /conversations /session /api/files 整体强制 admin ✅ 61c151b
   │   │   文件：config/SaTokenConfig.java
   │   │   改动：4 条 SaRouter.match() 移除 .notMatch(SaMethodModel.GET)
   │   │
-  │   └── commit 2: feat(nav): 审计/对话/文件三页导航入口仅 admin 可见
+  │   └── commit 2: feat(nav): 审计/对话/文件三页导航入口仅 admin 可见 ✅ 330059c
   │       文件：static/js/common.js + static/js/audit.js + static/js/conversations.js + static/js/files.js
   │       改动：
   │         - common.js renderHeader() 把 audit/conversations/files navItems 归到 if (isAdminUser) 块
@@ -960,7 +1090,7 @@ main (HEAD) ──────────────────────�
   │
   └── [Phase 4] feature/phase4-data-table-admin ──── 业务数据表后台（2-3 h，3 commit，no-ff merge）
       │
-      ├── commit 1: feat(data): TableQueryService + TableQueryDTO - 表名白名单 + 列名白名单 + 动态SQL
+      ├── commit 1: feat(data): TableQueryService + TableQueryDTO - 表名白名单 + 列名白名单 + 动态SQL ✅ 32abac1
       │   文件：sys/service/TableQueryService.java（新增）+ sys/dto/TableQueryDTO.java（新增）
       │   内容：
       │     - ALLOWED_TABLES 硬编码 15 张 Sakila 业务表名 + 中文名 + 行数
@@ -969,7 +1099,7 @@ main (HEAD) ──────────────────────�
       │     - pageQuery() 动态 SQL 构建（白名单表名 + 白名单列名 + 参数化 keyword + LIMIT/OFFSET）
       │     - exportCsv() 分页累积 + 上限 50000 行 + CSV 格式（含 BOM）
       │
-      ├── commit 2: feat(data): TableQueryController - listTables / getSchema / pageQuery / exportCsv + SaTokenConfig 守卫
+      ├── commit 2: feat(data): TableQueryController - listTables / getSchema / pageQuery / exportCsv + SaTokenConfig 守卫 ✅ 11e4d3d
       │   文件：sys/controller/TableQueryController.java（新增）+ config/SaTokenConfig.java（追加）
       │   内容：
       │     - GET /data/tables → 返回白名单表名 + 中文含义 + 行数
@@ -978,7 +1108,7 @@ main (HEAD) ──────────────────────�
       │     - GET /data/{table}/export → CSV 下载
       │     - SaTokenConfig 追加 /data/** 守卫（先放行所有登录用户，权限后续调整）
       │
-      └── commit 3: feat(frontend): data.html + data.js + data.css + common.js 导航入口
+      └── commit 3: feat(frontend): data.html + data.js + data.css + common.js 导航入口 ✅ 91713da
           文件：data.html（新增）+ js/data.js（新增）+ css/data.css（新增）+ js/common.js（追加）
           内容：
             - data.html：左右两栏布局 + Vue 3 挂载 + FontAwesome + 主题初始化
@@ -1001,10 +1131,19 @@ main (HEAD) ──────────────────────�
       │
       合并：
         git checkout main && git pull && git merge --no-ff feature/phase4-data-table-admin -m "Merge Phase4: 业务数据表后台"
-        git push origin main
+        git push origin main ✅ 已完成
+
+  └── [Phase 5] feature/phase5-data-permission ──── 业务数据表权限分层 ✅ 已完成
+      │
+      └── commit: feat(phase5): SaTokenConfig export admin + sys_data_table_permission 缓存 + 前端 v-if canExport ✅ a221971
+          验证: admin export=200 CSV | analyst/employee export=403 ✅
+
+      合并：
+        git merge --no-ff feature/phase5-data-permission -m "Merge Phase5: 权限分层"
+        git push origin main ✅ 已完成
 ```
 
-### 17.4 合并策略
+### 18.4 合并策略
 
 | 分支 | 合并方式 | 原因 |
 |------|---------|------|
@@ -1022,7 +1161,7 @@ git push origin main
 mvn clean compile -q
 ```
 
-### 17.5 回滚预案
+### 18.5 回滚预案
 
 | 场景 | 操作 |
 |------|------|
@@ -1033,7 +1172,7 @@ mvn clean compile -q
 
 **原则：main 永远可部署，任何有问题的合并立即 revert，修复后重走分支流程。**
 
-### 17.6 每步合并后的必做动作
+### 18.6 每步合并后的必做动作
 
 ```bash
 # 1. 拉最新 + 合并
@@ -1053,7 +1192,7 @@ git push origin main
 # 6. 通知下一步可以开始（或部署到生产环境）
 ```
 
-### 17.7 Commit 消息规范
+### 18.7 Commit 消息规范
 
 | 前缀 | 说明 | 示例 |
 |------|------|------|
@@ -1065,14 +1204,14 @@ git push origin main
 
 **commit 消息格式**：`<type>(<scope>): <中文描述>`，scope 小写，描述具体到改动内容。
 
-### 17.8 执行顺序
+### 18.8 执行顺序
 
 | 顺序 | 阶段 | 分支 | 预估耗时 | 依赖 |
 |------|------|------|---------|------|
 | **先** | Phase 3 权限收紧 | `feature/phase3-permission-tighten` | 15 分钟 | 无（纯配置 + 前端改动） |
 | **后** | Phase 4 业务数据表后台 | `feature/phase4-data-table-admin` | 2-3 小时 | Phase 3 完成（保证导航栏干净） |
 
-### 17.9 验收清单
+### 18.9 验收清单
 
 **Phase 3 验收**：
 - [ ] 非 admin 登录后，导航栏看不到"审计日志 / 对话轮次 / 文件管理 / 用户管理"
@@ -1097,6 +1236,3 @@ git push origin main
 
 ---
 
-## 十四、一句话总结
-
-> 你的项目已经有了**相当扎实的安全底座**（数据权限 AST 改写引擎、统一响应、全局异常、SQL 安全流水线），但**P0 级明文密码**和**P1 级 PermissionRule 覆盖断裂**把这一切打回原形。修复这两个点，再补上审计日志 + RBAC 只读 + 数据管理台，安全系数不是十倍是二十倍。
