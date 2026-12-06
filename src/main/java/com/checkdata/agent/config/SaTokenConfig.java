@@ -83,9 +83,14 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/audit/**")
                     .check(r -> StpUtil.checkRole("admin"));
 
-            // TableQueryController (/data/**) — 所有登录用户可访问，权限后续收紧
+            // TableQueryController 查询 (/data/tables /data/*/schema /data/*/rows) — 所有登录用户
             SaRouter.match("/data/**")
+                    .notMatch("/data/*/export")
                     .check(r -> StpUtil.checkLogin());
+
+            // TableQueryController 导出 (/data/*/export) — 仅 admin
+            SaRouter.match("/data/*/export")
+                    .check(r -> StpUtil.checkRole("admin"));
         })).addPathPatterns("/**");
     }
 

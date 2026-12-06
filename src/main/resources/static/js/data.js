@@ -83,8 +83,16 @@ createApp({
             await loadRows();
         };
 
+        const canExportSelected = computed(() => {
+            return !!(selectedTable.value && selectedTable.value.canExport);
+        });
+
         const exportCsv = async () => {
             if (!selectedTable.value) return;
+            if (!canExportSelected.value) {
+                DA.showToast('当前角色无导出权限', 'error');
+                return;
+            }
             loading.value = true;
             try {
                 const user = DA.getCurrentUser();
@@ -125,7 +133,7 @@ createApp({
         return {
             loading, tables, columns, rows, selectedTable,
             keyword, page, size, total, tableFilter,
-            filteredTables, totalPages,
+            filteredTables, totalPages, canExportSelected,
             selectTable, goPage, exportCsv, formatCell
         };
     }

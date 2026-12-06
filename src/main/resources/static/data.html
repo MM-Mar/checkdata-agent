@@ -78,7 +78,7 @@
                                 <button class="da-btn-primary" @click="goPage(1)" :disabled="loading">
                                     <i class="fas fa-search"></i><span>查询</span>
                                 </button>
-                                <button class="da-btn-ghost" @click="exportCsv" :disabled="loading">
+                                <button v-if="canExportSelected" class="da-btn-ghost" @click="exportCsv" :disabled="loading">
                                     <i class="fas fa-file-export"></i><span>导出 CSV</span>
                                 </button>
                             </div>
