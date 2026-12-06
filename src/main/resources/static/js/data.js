@@ -73,11 +73,15 @@ createApp({
                             rentals: Number(d.rentals) || 0,
                             activeRentals: Number(d.activeRentals) || 0,
                         },
-                        trend: d.trend30d || [],
+                        trend30d: d.trend30d || [],
                         ratingDistribution: d.ratingDistribution || [],
                         topFilms: d.topFilms || [],
                         topCustomers: d.topCustomers || [],
-                        activeStats: d.activeStats || { active: 0, inactive: 0, ratio: 0 },
+                        activeStats: d.activeStats ? {
+                            active: Number(d.activeStats.active) || 0,
+                            inactive: Number(d.activeStats.inactive) || 0,
+                            ratio: Number(d.activeStats.ratio) || 0,
+                        } : { active: 0, inactive: 0, ratio: 0 },
                     };
                 }
             } catch (e) { console.error('overview fail', e); }
