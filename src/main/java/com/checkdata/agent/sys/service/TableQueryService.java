@@ -20,6 +20,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -137,6 +138,33 @@ public class TableQueryService {
             Map.entry("customer", Set.of("email")),
             Map.entry("address", Set.of("phone")),
             Map.entry("staff", Set.of("email", "password"))
+    );
+    private static final Map<String, Set<String>> BUSINESS_VIEW_FIELDS = Map.ofEntries(
+            Map.entry("film", Set.of("film_id", "title", "description", "release_year", "rating", "length", "rental_rate", "stock_count")),
+            Map.entry("rental", Set.of("rental_id", "customer_id", "customer_name", "inventory_id", "film_title", "rental_date", "return_date", "status", "overdue_days")),
+            Map.entry("customer", Set.of("customer_id", "store_id", "first_name", "last_name", "email", "active", "city")),
+            Map.entry("payment", Set.of("payment_id", "customer_id", "customer_name", "amount", "payment_date", "film_title")),
+            Map.entry("inventory", Set.of("inventory_id", "film_id", "film_title", "store_id")),
+            Map.entry("actor", Set.of("actor_id", "first_name", "last_name")),
+            Map.entry("address", Set.of("address_id", "address", "district", "city_id", "city", "phone")),
+            Map.entry("city", Set.of("city_id", "city", "country_id")),
+            Map.entry("country", Set.of("country_id", "country")),
+            Map.entry("category", Set.of("category_id", "name")),
+            Map.entry("language", Set.of("language_id", "name")),
+            Map.entry("film_actor", Set.of("actor_id", "film_id")),
+            Map.entry("film_category", Set.of("film_id", "category_id")),
+            Map.entry("film_text", Set.of("film_id", "title", "description")),
+            Map.entry("store", Set.of("store_id", "address_id")),
+            Map.entry("staff", Set.of("staff_id", "first_name", "last_name", "store_id", "active"))
+    );
+
+    private static final Map<String, String> ENRICH_COLUMN_LABELS = Map.ofEntries(
+            Map.entry("stock_count", "库存数量"),
+            Map.entry("status", "租赁状态"),
+            Map.entry("overdue_days", "超期天数"),
+            Map.entry("customer_name", "客户姓名"),
+            Map.entry("film_title", "影片名称"),
+            Map.entry("city", "所在城市")
     );
 
     private final JdbcTemplate jdbc;
@@ -287,10 +315,7 @@ public class TableQueryService {
         List<Object> args = new ArrayList<>();
         String keyword = dto.getKeyword();
         if (keyword != null && !keyword.isBlank()) {
-            List<String> stringCols = new ArrayList<>();
-            for (ColumnInfo c : cols) {
-                if (isStringType(c.getTypeName())) stringCols.add(c.getName());
-            }
+            List<String> stringCols = filterKeywordColsForRole(table, cols);
             if (!stringCols.isEmpty()) {
                 sql.append(" WHERE ");
                 sql.append(String.join(" LIKE ? OR ", stringCols)).append(" LIKE ?");
@@ -324,10 +349,14 @@ public class TableQueryService {
 
         List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
 
+        List<Map<String, Object>> enriched = enrichRows(table, rows);
+        List<Map<String, Object>> masked = maskRowsIfNeeded(table, enriched);
+        List<Map<String, Object>> businessFiltered = filterBusinessRows(table, masked);
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("table", table);
-        result.put("columns", cols);
-        result.put("rows", formatRows(maskRowsIfNeeded(table, rows)));
+        result.put("columns", filterBusinessColumns(table, cols, businessFiltered));
+        result.put("rows", formatRows(businessFiltered));
         result.put("total", total);
         result.put("page", page);
         result.put("size", size);
@@ -344,7 +373,9 @@ public class TableQueryService {
         String sql = "SELECT " + String.join(", ", cols.stream().map(ColumnInfo::getName).toList())
                 + " FROM " + table + " LIMIT ?";
         List<Map<String, Object>> rows = jdbc.queryForList(sql, n);
-        return maskRowsIfNeeded(table, rows);
+        List<Map<String, Object>> enriched = enrichRows(table, rows);
+        List<Map<String, Object>> masked = maskRowsIfNeeded(table, enriched);
+        return filterBusinessRows(table, masked);
     }
 
     public void validateTable(String table) {
@@ -399,6 +430,293 @@ public class TableQueryService {
                 }
             }
             out.add(masked);
+        }
+        return out;
+    }
+    private List<Map<String, Object>> enrichRows(String table, List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) return rows;
+        switch (table) {
+            case "film" -> enrichFilm(rows);
+            case "rental" -> enrichRental(rows);
+            case "customer" -> enrichCustomer(rows);
+            case "payment" -> enrichPayment(rows);
+            case "inventory" -> enrichInventory(rows);
+            case "address" -> enrichAddress(rows);
+            default -> {}
+        }
+        return rows;
+    }
+
+    private void enrichFilm(List<Map<String, Object>> rows) {
+        Set<Object> filmIds = new LinkedHashSet<>();
+        for (Map<String, Object> r : rows) if (r.get("film_id") != null) filmIds.add(r.get("film_id"));
+        if (filmIds.isEmpty()) return;
+        Map<Object, Long> stockMap = new HashMap<>();
+        try {
+            String placeholders = String.join(",", java.util.Collections.nCopies(filmIds.size(), "?"));
+            List<Map<String, Object>> stockRows = jdbc.queryForList(
+                "SELECT film_id, COUNT(*) AS cnt FROM inventory WHERE film_id IN (" + placeholders + ") GROUP BY film_id",
+                filmIds.toArray());
+            for (Map<String, Object> sr : stockRows) {
+                stockMap.put(sr.get("film_id"), ((Number) sr.get("cnt")).longValue());
+            }
+        } catch (Exception ignore) {}
+        for (Map<String, Object> r : rows) {
+            Object fid = r.get("film_id");
+            r.put("stock_count", stockMap.getOrDefault(fid, 0L));
+        }
+    }
+
+    private void enrichRental(List<Map<String, Object>> rows) {
+        Set<Object> rentalIds = new LinkedHashSet<>();
+        Set<Object> customerIds = new LinkedHashSet<>();
+        Set<Object> inventoryIds = new LinkedHashSet<>();
+        for (Map<String, Object> r : rows) {
+            if (r.get("rental_id") != null) rentalIds.add(r.get("rental_id"));
+            if (r.get("customer_id") != null) customerIds.add(r.get("customer_id"));
+            if (r.get("inventory_id") != null) inventoryIds.add(r.get("inventory_id"));
+        }
+        Map<Object, String> custMap = new HashMap<>();
+        if (!customerIds.isEmpty()) {
+            try {
+                String ph = String.join(",", java.util.Collections.nCopies(customerIds.size(), "?"));
+                List<Map<String, Object>> custRows = jdbc.queryForList(
+                    "SELECT customer_id, first_name, last_name FROM customer WHERE customer_id IN (" + ph + ")",
+                    customerIds.toArray());
+                for (Map<String, Object> cr : custRows) {
+                    custMap.put(cr.get("customer_id"), cr.get("first_name") + " " + cr.get("last_name"));
+                }
+            } catch (Exception ignore) {}
+        }
+        Map<Object, String> filmMap = new HashMap<>();
+        if (!inventoryIds.isEmpty()) {
+            try {
+                String ph = String.join(",", java.util.Collections.nCopies(inventoryIds.size(), "?"));
+                List<Map<String, Object>> invRows = jdbc.queryForList(
+                    "SELECT i.inventory_id, f.title FROM inventory i JOIN film f ON i.film_id=f.film_id WHERE i.inventory_id IN (" + ph + ")",
+                    inventoryIds.toArray());
+                for (Map<String, Object> ir : invRows) {
+                    filmMap.put(ir.get("inventory_id"), String.valueOf(ir.get("title")));
+                }
+            } catch (Exception ignore) {}
+        }
+        for (Map<String, Object> r : rows) {
+            Object cid = r.get("customer_id");
+            r.put("customer_name", custMap.getOrDefault(cid, ""));
+            Object iid = r.get("inventory_id");
+            r.put("film_title", filmMap.getOrDefault(iid, ""));
+            Object rd = r.get("return_date");
+            Object rentDate = r.get("rental_date");
+            Object dur = r.get("rental_duration");
+            if (rd == null) {
+                r.put("status", "在租中");
+                long overdue = 0;
+                try {
+                    if (rentDate != null && dur != null) {
+                        java.time.LocalDateTime rent = toLocalDateTime(rentDate);
+                        int days = ((Number) dur).intValue();
+                        java.time.LocalDateTime deadline = rent.plusDays(days);
+                        long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(deadline, java.time.LocalDateTime.now());
+                        if (daysBetween > 0) {
+                            overdue = daysBetween;
+                            r.put("status", "超期 " + overdue + " 天");
+                        }
+                    }
+                } catch (Exception ignore) {}
+                r.put("overdue_days", overdue);
+            } else {
+                r.put("status", "已归还");
+                r.put("overdue_days", 0);
+            }
+        }
+    }
+
+    private void enrichCustomer(List<Map<String, Object>> rows) {
+        Set<Object> addrIds = new LinkedHashSet<>();
+        for (Map<String, Object> r : rows) if (r.get("address_id") != null) addrIds.add(r.get("address_id"));
+        if (addrIds.isEmpty()) return;
+        Map<Object, Object[]> addrCityMap = new HashMap<>();
+        try {
+            String ph = String.join(",", java.util.Collections.nCopies(addrIds.size(), "?"));
+            List<Map<String, Object>> addrRows = jdbc.queryForList(
+                "SELECT address_id, city_id FROM address WHERE address_id IN (" + ph + ")",
+                addrIds.toArray());
+            Set<Object> cityIds = new LinkedHashSet<>();
+            for (Map<String, Object> ar : addrRows) {
+                addrCityMap.put(ar.get("address_id"), new Object[]{ar.get("city_id"), null});
+                if (ar.get("city_id") != null) cityIds.add(ar.get("city_id"));
+            }
+            if (!cityIds.isEmpty()) {
+                String ph2 = String.join(",", java.util.Collections.nCopies(cityIds.size(), "?"));
+                List<Map<String, Object>> cityRows = jdbc.queryForList(
+                    "SELECT city_id, city FROM city WHERE city_id IN (" + ph2 + ")",
+                    cityIds.toArray());
+                Map<Object, String> cityNameMap = new HashMap<>();
+                for (Map<String, Object> cr : cityRows) cityNameMap.put(cr.get("city_id"), String.valueOf(cr.get("city")));
+                for (Map.Entry<Object, Object[]> e : addrCityMap.entrySet()) {
+                    e.getValue()[1] = cityNameMap.getOrDefault(e.getValue()[0], "");
+                }
+            }
+        } catch (Exception ignore) {}
+        for (Map<String, Object> r : rows) {
+            Object aid = r.get("address_id");
+            Object[] pair = addrCityMap.get(aid);
+            r.put("city", pair != null && pair[1] != null ? pair[1] : "");
+        }
+    }
+
+    private void enrichPayment(List<Map<String, Object>> rows) {
+        Set<Object> rentalIds = new LinkedHashSet<>();
+        Set<Object> customerIds = new LinkedHashSet<>();
+        for (Map<String, Object> r : rows) {
+            if (r.get("rental_id") != null) rentalIds.add(r.get("rental_id"));
+            if (r.get("customer_id") != null) customerIds.add(r.get("customer_id"));
+        }
+        Map<Object, String> custMap = new HashMap<>();
+        if (!customerIds.isEmpty()) {
+            try {
+                String ph = String.join(",", java.util.Collections.nCopies(customerIds.size(), "?"));
+                List<Map<String, Object>> custRows = jdbc.queryForList(
+                    "SELECT customer_id, first_name, last_name FROM customer WHERE customer_id IN (" + ph + ")",
+                    customerIds.toArray());
+                for (Map<String, Object> cr : custRows) {
+                    custMap.put(cr.get("customer_id"), cr.get("first_name") + " " + cr.get("last_name"));
+                }
+            } catch (Exception ignore) {}
+        }
+        Map<Object, String> rentalFilmMap = new HashMap<>();
+        if (!rentalIds.isEmpty()) {
+            try {
+                String ph = String.join(",", java.util.Collections.nCopies(rentalIds.size(), "?"));
+                List<Map<String, Object>> rentalRows = jdbc.queryForList(
+                    "SELECT r.rental_id, i.inventory_id FROM rental r JOIN inventory i ON r.inventory_id=i.inventory_id WHERE r.rental_id IN (" + ph + ")",
+                    rentalIds.toArray());
+                Set<Object> invIds = new LinkedHashSet<>();
+                Map<Object, Object> rentalInvMap = new HashMap<>();
+                for (Map<String, Object> rr : rentalRows) {
+                    rentalInvMap.put(rr.get("rental_id"), rr.get("inventory_id"));
+                    if (rr.get("inventory_id") != null) invIds.add(rr.get("inventory_id"));
+                }
+                if (!invIds.isEmpty()) {
+                    String ph2 = String.join(",", java.util.Collections.nCopies(invIds.size(), "?"));
+                    List<Map<String, Object>> filmRows = jdbc.queryForList(
+                        "SELECT i.inventory_id, f.title FROM inventory i JOIN film f ON i.film_id=f.film_id WHERE i.inventory_id IN (" + ph2 + ")",
+                        invIds.toArray());
+                    Map<Object, String> invFilmMap = new HashMap<>();
+                    for (Map<String, Object> fr : filmRows) invFilmMap.put(fr.get("inventory_id"), String.valueOf(fr.get("title")));
+                    for (Map.Entry<Object, Object> e : rentalInvMap.entrySet()) {
+                        rentalFilmMap.put(e.getKey(), invFilmMap.getOrDefault(e.getValue(), ""));
+                    }
+                }
+            } catch (Exception ignore) {}
+        }
+        for (Map<String, Object> r : rows) {
+            Object cid = r.get("customer_id");
+            r.put("customer_name", custMap.getOrDefault(cid, ""));
+            Object rid = r.get("rental_id");
+            r.put("film_title", rentalFilmMap.getOrDefault(rid, ""));
+        }
+    }
+
+    private void enrichInventory(List<Map<String, Object>> rows) {
+        Set<Object> filmIds = new LinkedHashSet<>();
+        for (Map<String, Object> r : rows) if (r.get("film_id") != null) filmIds.add(r.get("film_id"));
+        if (filmIds.isEmpty()) return;
+        Map<Object, String> filmMap = new HashMap<>();
+        try {
+            String ph = String.join(",", java.util.Collections.nCopies(filmIds.size(), "?"));
+            List<Map<String, Object>> filmRows = jdbc.queryForList(
+                "SELECT film_id, title FROM film WHERE film_id IN (" + ph + ")",
+                filmIds.toArray());
+            for (Map<String, Object> fr : filmRows) filmMap.put(fr.get("film_id"), String.valueOf(fr.get("title")));
+        } catch (Exception ignore) {}
+        for (Map<String, Object> r : rows) {
+            r.put("film_title", filmMap.getOrDefault(r.get("film_id"), ""));
+        }
+    }
+
+    private void enrichAddress(List<Map<String, Object>> rows) {
+        Set<Object> cityIds = new LinkedHashSet<>();
+        for (Map<String, Object> r : rows) if (r.get("city_id") != null) cityIds.add(r.get("city_id"));
+        if (cityIds.isEmpty()) return;
+        Map<Object, String> cityMap = new HashMap<>();
+        try {
+            String ph = String.join(",", java.util.Collections.nCopies(cityIds.size(), "?"));
+            List<Map<String, Object>> cityRows = jdbc.queryForList(
+                "SELECT city_id, city FROM city WHERE city_id IN (" + ph + ")",
+                cityIds.toArray());
+            for (Map<String, Object> cr : cityRows) cityMap.put(cr.get("city_id"), String.valueOf(cr.get("city")));
+        } catch (Exception ignore) {}
+        for (Map<String, Object> r : rows) {
+            r.put("city", cityMap.getOrDefault(r.get("city_id"), ""));
+        }
+    }
+
+    private java.time.LocalDateTime toLocalDateTime(Object val) {
+        if (val instanceof java.time.LocalDateTime) return (java.time.LocalDateTime) val;
+        if (val instanceof java.sql.Timestamp) return ((java.sql.Timestamp) val).toLocalDateTime();
+        if (val instanceof java.time.LocalDate) return ((java.time.LocalDate) val).atStartOfDay();
+        if (val instanceof java.util.Date) return new java.sql.Timestamp(((java.util.Date) val).getTime()).toLocalDateTime();
+        if (val instanceof String s) {
+            try { return java.time.LocalDateTime.parse(s.replace(" ", "T").substring(0, 19)); } catch (Exception ignore) {}
+            try { return java.time.LocalDate.parse(s.substring(0, 10)).atStartOfDay(); } catch (Exception ignore) {}
+        }
+        return null;
+    }
+
+    private List<ColumnInfo> filterBusinessColumns(String table, List<ColumnInfo> cols, List<Map<String, Object>> rows) {
+        Set<String> allowed = BUSINESS_VIEW_FIELDS.get(table);
+        boolean admin = isAdminRole();
+        List<ColumnInfo> base = new ArrayList<>();
+        for (ColumnInfo c : cols) {
+            if (admin || allowed == null || allowed.contains(c.getName())) {
+                base.add(c);
+            }
+        }
+        Set<String> existingNames = base.stream().map(ColumnInfo::getName).collect(java.util.stream.Collectors.toSet());
+        Set<String> rowKeys = new LinkedHashSet<>();
+        if (rows != null) {
+            for (Map<String, Object> r : rows) rowKeys.addAll(r.keySet());
+        }
+        for (Map.Entry<String, String> e : ENRICH_COLUMN_LABELS.entrySet()) {
+            String name = e.getKey();
+            if (existingNames.contains(name)) continue;
+            if (!rowKeys.contains(name)) continue;
+            if (!admin && (allowed == null || !allowed.contains(name))) continue;
+            ColumnInfo ci = new ColumnInfo();
+            ci.setName(name);
+            ci.setLabel(e.getValue());
+            ci.setTypeName("VARCHAR");
+            ci.setSize(255);
+            ci.setNullable(true);
+            ci.setPrimaryKey(false);
+            ci.setSensitive(false);
+            base.add(ci);
+        }
+        return base;
+    }
+
+    private List<Map<String, Object>> filterBusinessRows(String table, List<Map<String, Object>> rows) {
+        if (isAdminRole()) return rows;
+        Set<String> allowed = BUSINESS_VIEW_FIELDS.get(table);
+        if (allowed == null) return rows;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> filtered = new LinkedHashMap<>();
+            for (String col : allowed) {
+                if (row.containsKey(col)) filtered.put(col, row.get(col));
+            }
+            out.add(filtered);
+        }
+        return out;
+    }
+
+    private List<String> filterKeywordColsForRole(String table, List<ColumnInfo> allCols) {
+        if (isAdminRole()) return allCols.stream().filter(c -> isStringType(c.getTypeName())).map(ColumnInfo::getName).toList();
+        Set<String> allowed = BUSINESS_VIEW_FIELDS.getOrDefault(table, Set.of());
+        List<String> out = new ArrayList<>();
+        for (ColumnInfo c : allCols) {
+            if (allowed.contains(c.getName()) && isStringType(c.getTypeName())) out.add(c.getName());
         }
         return out;
     }
@@ -669,14 +987,18 @@ public class TableQueryService {
 
     public Map<String, Object> getOverview() {
         Map<String, Object> r = new LinkedHashMap<>();
-        try { r.put("customerCount", jdbc.queryForObject("SELECT COUNT(*) FROM customer", Long.class)); }
-        catch (Exception e) { r.put("customerCount", 0L); }
-        try { r.put("filmCount", jdbc.queryForObject("SELECT COUNT(*) FROM film", Long.class)); }
-        catch (Exception e) { r.put("filmCount", 0L); }
-        try { r.put("inventoryCount", jdbc.queryForObject("SELECT COUNT(*) FROM inventory", Long.class)); }
-        catch (Exception e) { r.put("inventoryCount", 0L); }
+        try { r.put("customers", jdbc.queryForObject("SELECT COUNT(*) FROM customer", Long.class)); }
+        catch (Exception e) { r.put("customers", 0L); }
+        try { r.put("films", jdbc.queryForObject("SELECT COUNT(*) FROM film", Long.class)); }
+        catch (Exception e) { r.put("films", 0L); }
+        try { r.put("inventory", jdbc.queryForObject("SELECT COUNT(*) FROM inventory", Long.class)); }
+        catch (Exception e) { r.put("inventory", 0L); }
         try { r.put("totalRevenue", jdbc.queryForObject("SELECT COALESCE(SUM(amount),0) FROM payment", java.math.BigDecimal.class)); }
         catch (Exception e) { r.put("totalRevenue", java.math.BigDecimal.ZERO); }
+        try { r.put("rentals", jdbc.queryForObject("SELECT COUNT(*) FROM rental", Long.class)); }
+        catch (Exception e) { r.put("rentals", 0L); }
+        try { r.put("activeRentals", jdbc.queryForObject("SELECT COUNT(*) FROM rental WHERE return_date IS NULL", Long.class)); }
+        catch (Exception e) { r.put("activeRentals", 0L); }
 
         try {
             String sql = "SELECT DATE_FORMAT(payment_date, '%Y-%m') AS m, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev FROM payment GROUP BY m ORDER BY m DESC LIMIT 12";
@@ -689,8 +1011,22 @@ public class TableQueryService {
                 item.put("revenue", t.get("rev"));
                 trendList.add(item);
             }
-            r.put("monthlyTrends", trendList);
-        } catch (Exception e) { r.put("monthlyTrends", List.of()); }
+            r.put("trend30d", trendList);
+        } catch (Exception e) { r.put("trend30d", List.of()); }
+
+        try {
+            List<Map<String, Object>> rd = jdbc.queryForList(
+                "SELECT rating, COUNT(*) AS cnt FROM film GROUP BY rating ORDER BY FIELD(rating,'G','PG','PG-13','R','NC-17')"
+            );
+            List<Map<String, Object>> rdList = new ArrayList<>();
+            for (Map<String, Object> row : rd) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("rating", row.get("rating"));
+                item.put("cnt", ((Number) row.get("cnt")).intValue());
+                rdList.add(item);
+            }
+            r.put("ratingDistribution", rdList);
+        } catch (Exception e) { r.put("ratingDistribution", List.of()); }
 
         try {
             List<Map<String, Object>> topFilms = jdbc.queryForList(
@@ -705,6 +1041,22 @@ public class TableQueryService {
             }
             r.put("topFilms", filmList);
         } catch (Exception e) { r.put("topFilms", List.of()); }
+
+        try {
+            List<Map<String, Object>> topCusts = jdbc.queryForList(
+                "SELECT c.first_name, c.last_name, COUNT(r.rental_id) AS rentals FROM customer c JOIN rental r ON c.customer_id=r.customer_id GROUP BY c.customer_id ORDER BY rentals DESC LIMIT 5"
+            );
+            List<Map<String, Object>> custList = new ArrayList<>();
+            for (Map<String, Object> tc : topCusts) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                String fn = String.valueOf(tc.get("first_name"));
+                String ln = String.valueOf(tc.get("last_name"));
+                item.put("name", fn + " " + ln);
+                item.put("rentals", ((Number) tc.get("rentals")).intValue());
+                custList.add(item);
+            }
+            r.put("topCustomers", custList);
+        } catch (Exception e) { r.put("topCustomers", List.of()); }
 
         try {
             Map<String, Object> activeStats = new LinkedHashMap<>();
