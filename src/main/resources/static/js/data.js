@@ -34,9 +34,7 @@ createApp({
         });
 
         const headers = () => {
-            const user = DA.getCurrentUser();
-            const h = { 'Content-Type': 'application/json' };
-            if (user && user.token) h['satoken'] = user.token;
+            const h = { 'satoken': DA.getToken(), 'Content-Type': 'application/json' };
             return h;
         };
 
@@ -52,9 +50,7 @@ createApp({
         };
 
         const apiWrite = async (method, url, body) => {
-            const h = headers();
-            delete h['Content-Type'];
-            h['Content-Type'] = 'application/json';
+            const h = { 'satoken': DA.getToken(), 'Content-Type': 'application/json' };
             const resp = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
             if (resp.status === 401 || resp.status === 403) {
                 if (resp.status === 401) DA.logout();
@@ -115,9 +111,9 @@ createApp({
             }
             loading.value = true;
             try {
-                const user = DA.getCurrentUser();
                 const h = {};
-                if (user && user.token) h['satoken'] = user.token;
+                const tk = DA.getToken();
+                if (tk) h['satoken'] = tk;
                 const resp = await fetch(`/data/${selectedTable.value.name}/export`, { headers: h });
                 if (!resp.ok) throw new Error('导出失败');
                 const blob = await resp.blob();
@@ -251,9 +247,9 @@ createApp({
             if (!confirm(`确定要导入 ${file.name} 到 ${selectedTable.value.name} 吗？CSV 首行需为列名，主键列将被跳过。`)) return;
             loading.value = true;
             try {
-                const user = DA.getCurrentUser();
                 const h = {};
-                if (user && user.token) h['satoken'] = user.token;
+                const tk = DA.getToken();
+                if (tk) h['satoken'] = tk;
                 const fd = new FormData();
                 fd.append('file', file);
                 const resp = await fetch(`/data/${selectedTable.value.name}/import-csv`, {
