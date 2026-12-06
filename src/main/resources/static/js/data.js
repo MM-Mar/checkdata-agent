@@ -62,7 +62,24 @@ createApp({
             loading.value = true;
             try {
                 const r = await DA.apiGet('/data/overview');
-                if (r && r.code === 200) overview.value = r.data;
+                if (r && r.code === 200 && r.data) {
+                    const d = r.data;
+                    overview.value = {
+                        metrics: {
+                            customers: Number(d.customers) || 0,
+                            films: Number(d.films) || 0,
+                            inventory: Number(d.inventory) || 0,
+                            totalRevenue: Number(d.totalRevenue) || 0,
+                            rentals: Number(d.rentals) || 0,
+                            activeRentals: Number(d.activeRentals) || 0,
+                        },
+                        trend: d.trend30d || [],
+                        ratingDistribution: d.ratingDistribution || [],
+                        topFilms: d.topFilms || [],
+                        topCustomers: d.topCustomers || [],
+                        activeStats: d.activeStats || { active: 0, inactive: 0, ratio: 0 },
+                    };
+                }
             } catch (e) { console.error('overview fail', e); }
             finally { loading.value = false; }
         };
