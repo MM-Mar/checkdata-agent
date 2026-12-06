@@ -20,6 +20,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,21 +37,98 @@ public class TableQueryService {
     );
 
     private static final Map<String, String> TABLE_LABELS = Map.ofEntries(
-            Map.entry("actor", "actor"),
-            Map.entry("address", "address"),
-            Map.entry("category", "category"),
-            Map.entry("city", "city"),
-            Map.entry("country", "country"),
-            Map.entry("customer", "customer"),
-            Map.entry("film", "film"),
-            Map.entry("film_actor", "film_actor"),
-            Map.entry("film_category", "film_category"),
-            Map.entry("film_text", "film_text"),
-            Map.entry("inventory", "inventory"),
-            Map.entry("language", "language"),
-            Map.entry("payment", "payment"),
-            Map.entry("rental", "rental"),
-            Map.entry("store", "store")
+            Map.entry("actor", "演员"),
+            Map.entry("address", "地址"),
+            Map.entry("category", "分类"),
+            Map.entry("city", "城市"),
+            Map.entry("country", "国家"),
+            Map.entry("customer", "客户"),
+            Map.entry("film", "影片"),
+            Map.entry("film_actor", "影片-演员关联"),
+            Map.entry("film_category", "影片-分类关联"),
+            Map.entry("film_text", "影片文本"),
+            Map.entry("inventory", "库存"),
+            Map.entry("language", "语言"),
+            Map.entry("payment", "支付订单"),
+            Map.entry("rental", "租赁记录"),
+            Map.entry("store", "门店"),
+            Map.entry("staff", "员工")
+    );
+
+    private static final Map<String, Map<String, String>> COLUMN_LABELS = Map.ofEntries(
+            Map.entry("actor", Map.ofEntries(
+                    Map.entry("actor_id", "演员编号"), Map.entry("first_name", "姓"), Map.entry("last_name", "名"),
+                    Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("address", Map.ofEntries(
+                    Map.entry("address_id", "地址编号"), Map.entry("address", "详细地址"), Map.entry("address2", "地址2"),
+                    Map.entry("district", "区域"), Map.entry("city_id", "城市编号"), Map.entry("postal_code", "邮编"),
+                    Map.entry("phone", "电话"), Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("category", Map.ofEntries(
+                    Map.entry("category_id", "分类编号"), Map.entry("name", "分类名称"), Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("city", Map.ofEntries(
+                    Map.entry("city_id", "城市编号"), Map.entry("city", "城市名称"), Map.entry("country_id", "国家编号"),
+                    Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("country", Map.ofEntries(
+                    Map.entry("country_id", "国家编号"), Map.entry("country", "国家名称"), Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("customer", Map.ofEntries(
+                    Map.entry("customer_id", "客户编号"), Map.entry("store_id", "门店编号"),
+                    Map.entry("first_name", "姓"), Map.entry("last_name", "名"),
+                    Map.entry("email", "邮箱"), Map.entry("address_id", "地址编号"),
+                    Map.entry("active", "活跃状态"), Map.entry("create_date", "创建时间"),
+                    Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("film", Map.ofEntries(
+                    Map.entry("film_id", "影片编号"), Map.entry("title", "片名"), Map.entry("description", "简介"),
+                    Map.entry("release_year", "上映年份"), Map.entry("language_id", "语言编号"),
+                    Map.entry("original_language_id", "原始语言编号"), Map.entry("rental_duration", "租赁期(天)"),
+                    Map.entry("rental_rate", "租赁费率"), Map.entry("length", "时长(分钟)"),
+                    Map.entry("replacement_cost", "重制片成本"), Map.entry("rating", "分级"),
+                    Map.entry("special_features", "特色标签"), Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("film_actor", Map.ofEntries(
+                    Map.entry("actor_id", "演员编号"), Map.entry("film_id", "影片编号"), Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("film_category", Map.ofEntries(
+                    Map.entry("film_id", "影片编号"), Map.entry("category_id", "分类编号"), Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("film_text", Map.ofEntries(
+                    Map.entry("film_id", "影片编号"), Map.entry("title", "片名"), Map.entry("description", "简介")
+            )),
+            Map.entry("inventory", Map.ofEntries(
+                    Map.entry("inventory_id", "库存编号"), Map.entry("film_id", "影片编号"),
+                    Map.entry("store_id", "门店编号"), Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("language", Map.ofEntries(
+                    Map.entry("language_id", "语言编号"), Map.entry("name", "语言名称"), Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("payment", Map.ofEntries(
+                    Map.entry("payment_id", "支付编号"), Map.entry("customer_id", "客户编号"),
+                    Map.entry("staff_id", "员工编号"), Map.entry("rental_id", "租赁编号"),
+                    Map.entry("amount", "金额"), Map.entry("payment_date", "支付时间"),
+                    Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("rental", Map.ofEntries(
+                    Map.entry("rental_id", "租赁编号"), Map.entry("rental_date", "租赁时间"),
+                    Map.entry("inventory_id", "库存编号"), Map.entry("customer_id", "客户编号"),
+                    Map.entry("return_date", "归还时间"), Map.entry("staff_id", "员工编号"),
+                    Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("store", Map.ofEntries(
+                    Map.entry("store_id", "门店编号"), Map.entry("manager_staff_id", "经理员工编号"),
+                    Map.entry("address_id", "地址编号"), Map.entry("last_update", "更新时间")
+            )),
+            Map.entry("staff", Map.ofEntries(
+                    Map.entry("staff_id", "员工编号"), Map.entry("first_name", "姓"), Map.entry("last_name", "名"),
+                    Map.entry("address_id", "地址编号"), Map.entry("email", "邮箱"),
+                    Map.entry("store_id", "门店编号"), Map.entry("active", "在职状态"),
+                    Map.entry("username", "用户名"), Map.entry("password", "密码"),
+                    Map.entry("last_update", "更新时间")
+            ))
     );
 
     private static final Map<String, Set<String>> SENSITIVE_COLUMNS = Map.ofEntries(
@@ -117,13 +195,16 @@ public class TableQueryService {
             }
             try (ResultSet rs = md.getColumns(null, schema, table, null)) {
                 while (rs.next()) {
+                    String colName = rs.getString("COLUMN_NAME");
+                    String colLabel = COLUMN_LABELS.getOrDefault(table, Map.of()).getOrDefault(colName, colName);
                     cols.add(new ColumnInfo(
-                            rs.getString("COLUMN_NAME"),
+                            colName,
+                            colLabel,
                             rs.getString("TYPE_NAME"),
                             rs.getInt("COLUMN_SIZE"),
                             "YES".equalsIgnoreCase(rs.getString("IS_NULLABLE")),
-                            pkCols.contains(rs.getString("COLUMN_NAME")),
-                            SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).contains(rs.getString("COLUMN_NAME"))
+                            pkCols.contains(colName),
+                            SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).contains(colName)
                     ));
                 }
             }
@@ -461,7 +542,7 @@ public class TableQueryService {
             try {
                 Map<String, Object> insertData = new LinkedHashMap<>();
                 for (String col : importCols) {
-                    insertData.put(col, convertValue(table, col, data.get(col)));
+                    insertData.put(col, convertValue(table, col, String.valueOf(data.get(col))));
                 }
                 insertRowInternal(table, insertData);
                 imported++;
@@ -511,7 +592,7 @@ public class TableQueryService {
             if (c.getName().equals(column)) { ci = c; break; }
         }
         if (ci == null) return raw;
-        String tn = (ci.getTypeName() || "").toUpperCase();
+        String tn = (ci.getTypeName() != null ? ci.getTypeName() : "").toUpperCase();
         if (tn.contains("INT") || tn.contains("BIGINT") || tn.contains("SMALLINT") || tn.contains("TINYINT")) {
             try { return Long.parseLong(raw); } catch (Exception e) { try { return Integer.parseInt(raw); } catch (Exception ignore) {} }
         }
@@ -543,6 +624,7 @@ public class TableQueryService {
     @AllArgsConstructor
     public static class ColumnInfo {
         private String name;
+        private String label;
         private String typeName;
         private int size;
         private boolean nullable;

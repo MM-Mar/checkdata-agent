@@ -88,7 +88,7 @@
                         <div class="da-schema-hint">
                             <span v-for="c in columns" :key="c.name" class="da-col-chip"
                                   :class="{ pk: c.primaryKey }" :title="c.name + ' : ' + c.typeName + (c.nullable ? ' (NULL)' : ' NOT NULL')">
-                                <i v-if="c.primaryKey" class="fas fa-key"></i>{{ c.name }}
+                                <i v-if="c.primaryKey" class="fas fa-key"></i>{{ c.label || c.name }}
                             </span>
                         </div>
 
@@ -99,7 +99,7 @@
                                         <th v-for="c in columns" :key="c.name"
                                             :title="c.typeName + (c.nullable ? ' (NULL)' : ' NOT NULL')"
                                             :class="{ pk: c.primaryKey }">
-                                            <i v-if="c.primaryKey" class="fas fa-key da-pk-icon"></i>{{ c.name }}
+                                            <i v-if="c.primaryKey" class="fas fa-key da-pk-icon"></i>{{ c.label || c.name }}
                                         </th>
                                         <th v-if="isAdminUser" class="da-op-col">操作</th>
                                     </tr>
@@ -163,7 +163,7 @@
                 <div class="da-modal-body">
                     <div v-for="c in columns" :key="c.name" class="da-form-row">
                         <label>
-                            {{ c.name }}
+                            {{ c.label || c.name }}
                             <i v-if="c.primaryKey" class="fas fa-key da-form-pk"></i>
                             <span v-if="!c.nullable" class="da-form-req">*</span>
                             <span class="da-form-type">{{ c.typeName }}</span>

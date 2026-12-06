@@ -104,7 +104,7 @@ public class TableQueryController {
         } catch (IllegalArgumentException | SecurityException e) {
             return R.forbidden(e.getMessage());
         } catch (Exception e) {
-            return R.error(e.getMessage());
+            return R.fail(e.getMessage());
         }
     }
 
@@ -119,7 +119,7 @@ public class TableQueryController {
         } catch (IllegalArgumentException | SecurityException e) {
             return R.forbidden(e.getMessage());
         } catch (Exception e) {
-            return R.error(e.getMessage());
+            return R.fail(e.getMessage());
         }
     }
 
@@ -134,7 +134,7 @@ public class TableQueryController {
         } catch (IllegalArgumentException | SecurityException e) {
             return R.forbidden(e.getMessage());
         } catch (Exception e) {
-            return R.error(e.getMessage());
+            return R.fail(e.getMessage());
         }
     }
 
@@ -151,7 +151,7 @@ public class TableQueryController {
             @RequestParam("file") MultipartFile file) {
         try {
             if (file == null || file.isEmpty()) {
-                return R.error("请选择要导入的 CSV 文件");
+                return R.fail("请选择要导入的 CSV 文件");
             }
             byte[] bytes = file.getBytes();
             int n = tableQueryService.importCsv(table, bytes);
@@ -162,7 +162,7 @@ public class TableQueryController {
         } catch (IllegalArgumentException | SecurityException e) {
             return R.forbidden(e.getMessage());
         } catch (Exception e) {
-            return R.error(e.getMessage());
+            return R.fail(e.getMessage());
         }
     }
 }
