@@ -1,5 +1,6 @@
 package com.checkdata.agent.sys.service;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.checkdata.agent.sys.dto.TableQueryDTO;
 import jakarta.annotation.PostConstruct;
 import lombok.AllArgsConstructor;
@@ -64,6 +65,7 @@ public class TableQueryService {
 
     private final Map<String, List<ColumnInfo>> schemaCache = new LinkedHashMap<>();
     private final Map<String, Long> rowCountCache = new LinkedHashMap<>();
+    private final Map<String, Map<String, DataTablePerm>> rolePermCache = new LinkedHashMap<>();
 
     @PostConstruct
     public void init() {
@@ -75,7 +77,25 @@ public class TableQueryService {
                 log.warn("skip table {}: {}", t, e.getMessage());
             }
         }
-        log.info("allowed tables loaded: {}", schemaCache.size());
+        loadPermCache();
+        log.info("allowed tables: {}, perm roles: {}", schemaCache.size(), rolePermCache.size());
+    }
+
+    private void loadPermCache() {
+        rolePermCache.clear();
+        try {
+            String sql = "SELECT role_code, table_name, can_query, can_export FROM sys_data_table_permission";
+            jdbc.query(sql, rs -> {
+                String role = rs.getString("role_code");
+                String table = rs.getString("table_name");
+                boolean q = rs.getBoolean("can_query");
+                boolean e = rs.getBoolean("can_export");
+                rolePermCache.computeIfAbsent(role, k -> new LinkedHashMap<>())
+                        .put(table, new DataTablePerm(q, e));
+            });
+        } catch (Exception ex) {
+            log.warn("load sys_data_table_permission fail: {}", ex.getMessage());
+        }
     }
 
     private List<ColumnInfo> loadColumns(String table) throws SQLException {
@@ -103,25 +123,70 @@ public class TableQueryService {
     }
 
     public List<Map<String, Object>> listTables() {
+        List<String> visible = visibleTablesForCurrentUser();
         List<Map<String, Object>> out = new ArrayList<>();
-        for (String t : new ArrayList<>(ALLOWED_TABLES)) {
+        for (String t : visible) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("name", t);
             m.put("label", TABLE_LABELS.getOrDefault(t, t));
             m.put("rows", rowCountCache.getOrDefault(t, 0L));
             m.put("columns", schemaCache.getOrDefault(t, List.of()).size());
+            m.put("canExport", canExport(t));
             out.add(m);
         }
         return out;
     }
 
+    private List<String> visibleTablesForCurrentUser() {
+        List<String> userRoles = currentRoleCodes();
+        List<String> visible = new ArrayList<>();
+        for (String t : ALLOWED_TABLES) {
+            if (tableAllowedForRoles(t, userRoles, true)) visible.add(t);
+        }
+        return visible;
+    }
+
+    private boolean canQuery(String table) {
+        return tableAllowedForRoles(table, currentRoleCodes(), true);
+    }
+
+    private boolean canExport(String table) {
+        return tableAllowedForRoles(table, currentRoleCodes(), false);
+    }
+
+    private boolean tableAllowedForRoles(String table, List<String> roles, boolean query) {
+        if (roles.isEmpty()) return false;
+        for (String role : roles) {
+            Map<String, DataTablePerm> perms = rolePermCache.get(role);
+            if (perms == null) continue;
+            DataTablePerm p = perms.get(table);
+            if (p == null) continue;
+            if (query ? p.canQuery : p.canExport) return true;
+        }
+        return false;
+    }
+
+    private List<String> currentRoleCodes() {
+        try {
+            return StpUtil.getRoleList();
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
     public List<ColumnInfo> getSchema(String table) {
         validateTable(table);
+        if (!canQuery(table)) {
+            throw new SecurityException("no permission to query table: " + table);
+        }
         return schemaCache.get(table);
     }
 
     public Map<String, Object> pageQuery(String table, TableQueryDTO dto) {
         validateTable(table);
+        if (!canQuery(table)) {
+            throw new SecurityException("no permission to query table: " + table);
+        }
         List<ColumnInfo> cols = schemaCache.get(table);
         List<String> colNames = cols.stream().map(ColumnInfo::getName).toList();
 
@@ -181,6 +246,9 @@ public class TableQueryService {
 
     public List<Map<String, Object>> export(String table, Integer limit) {
         validateTable(table);
+        if (!canExport(table)) {
+            throw new SecurityException("no permission to export table: " + table);
+        }
         int n = (limit == null || limit <= 0) ? MAX_EXPORT_ROWS : Math.min(limit, MAX_EXPORT_ROWS);
         List<ColumnInfo> cols = schemaCache.get(table);
         String sql = "SELECT " + String.join(", ", cols.stream().map(ColumnInfo::getName).toList())
@@ -216,5 +284,13 @@ public class TableQueryService {
         private int size;
         private boolean nullable;
         private boolean primaryKey;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class DataTablePerm {
+        private boolean canQuery;
+        private boolean canExport;
     }
 }
