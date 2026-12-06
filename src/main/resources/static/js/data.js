@@ -9,18 +9,8 @@ createApp({
 
         const circumference = 2 * Math.PI * 48;
         const activeStats = computed(() => {
-            if (!overview.value || !overview.value.activeRatio) return null;
-            const items = overview.value.activeRatio;
-            let active = 0, inactive = 0;
-            items.forEach(r => {
-                if (r.active === true || r.active === 'true') active = Number(r.cnt);
-                else inactive = Number(r.cnt);
-            });
-            const total = active + inactive;
-            return {
-                active, inactive, total,
-                ratio: total > 0 ? Math.round(active / total * 100) : 0
-            };
+            if (!overview.value || !overview.value.activeStats) return null;
+            return overview.value.activeStats;
         });
         const ringOffset = computed(() => {
             if (!activeStats.value) return circumference;
