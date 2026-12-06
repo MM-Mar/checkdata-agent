@@ -198,10 +198,10 @@
                             </thead>
                             <tbody>
                                 <tr v-for="(row, ri) in rows" :key="ri">
-                                    <td v-for="col in columns" :key="col.name + ri">
+                                    <td v-for="col in columns" :key="col.name + ri" :class="{ 'da-td-money': col.label && col.label.includes('金额') }">
                                         <template v-if="col.primaryKey">
                                             <span class="da-pk">{{ row[col.name] }}</span>
-                                    <td v-for="col in columns" :key="col.name + ri" :class="{ 'da-td-money': col.label && col.label.includes('金额') }">
+                                        </template>
                                         <template v-else-if="typeof row[col.name] === 'boolean'">
                                             <span v-if="row[col.name]" class="da-badge da-badge-on">{{ (col.label && col.label.includes('活跃')) ? '活跃' : '是' }}</span>
                                             <span v-else class="da-badge da-badge-off">{{ (col.label && col.label.includes('活跃')) ? '不活跃' : '否' }}</span>
