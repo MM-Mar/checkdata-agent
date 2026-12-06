@@ -53,6 +53,14 @@ public class TableQueryService {
             Map.entry("store", "store")
     );
 
+    private static final Map<String, Set<String>> SENSITIVE_COLUMNS = Map.ofEntries(
+            Map.entry("customer", Set.of("email")),
+            Map.entry("address", Set.of("phone")),
+            Map.entry("staff", Set.of("email", "password")),
+            Map.entry("payment", Set.of("amount")),
+            Map.entry("film", Set.of("replacement_cost"))
+    );
+
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
 
@@ -114,7 +122,8 @@ public class TableQueryService {
                             rs.getString("TYPE_NAME"),
                             rs.getInt("COLUMN_SIZE"),
                             "YES".equalsIgnoreCase(rs.getString("IS_NULLABLE")),
-                            pkCols.contains(rs.getString("COLUMN_NAME"))
+                            pkCols.contains(rs.getString("COLUMN_NAME")),
+                            SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).contains(rs.getString("COLUMN_NAME"))
                     ));
                 }
             }
@@ -237,7 +246,7 @@ public class TableQueryService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("table", table);
         result.put("columns", cols);
-        result.put("rows", rows);
+        result.put("rows", maskRowsIfNeeded(table, rows));
         result.put("total", total);
         result.put("page", page);
         result.put("size", size);
@@ -253,7 +262,8 @@ public class TableQueryService {
         List<ColumnInfo> cols = schemaCache.get(table);
         String sql = "SELECT " + String.join(", ", cols.stream().map(ColumnInfo::getName).toList())
                 + " FROM " + table + " LIMIT ?";
-        return jdbc.queryForList(sql, n);
+        List<Map<String, Object>> rows = jdbc.queryForList(sql, n);
+        return maskRowsIfNeeded(table, rows);
     }
 
     public void validateTable(String table) {
@@ -263,6 +273,53 @@ public class TableQueryService {
         if (!table.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
             throw new IllegalArgumentException("illegal table name: " + table);
         }
+    }
+
+    private boolean isAdminRole() {
+        try {
+            return StpUtil.getRoleList().contains("admin");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isSensitive(String table, String column) {
+        Set<String> cols = SENSITIVE_COLUMNS.get(table);
+        return cols != null && cols.contains(column);
+    }
+
+    private Object maskValue(String column, Object value) {
+        if (value == null) return null;
+        if (value instanceof String s) {
+            if (s.contains("@")) {
+                int at = s.indexOf('@');
+                String prefix = s.charAt(0) + "***";
+                return prefix + s.substring(at);
+            }
+            if (s.length() >= 7) {
+                return s.substring(0, 3) + "****" + s.substring(s.length() - 4);
+            }
+            return "****";
+        }
+        return "****";
+    }
+
+    private List<Map<String, Object>> maskRowsIfNeeded(String table, List<Map<String, Object>> rows) {
+        if (isAdminRole()) return rows;
+        if (SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).isEmpty()) return rows;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> masked = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> e : row.entrySet()) {
+                if (isSensitive(table, e.getKey())) {
+                    masked.put(e.getKey(), maskValue(e.getKey(), e.getValue()));
+                } else {
+                    masked.put(e.getKey(), e.getValue());
+                }
+            }
+            out.add(masked);
+        }
+        return out;
     }
 
     private boolean isStringType(String typeName) {
@@ -372,6 +429,7 @@ public class TableQueryService {
         private int size;
         private boolean nullable;
         private boolean primaryKey;
+        private boolean sensitive;
     }
 
     @Data
