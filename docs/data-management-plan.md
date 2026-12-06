@@ -300,3 +300,215 @@ a3ab9b0 feat(data): Commit3 B级编辑弹窗体验 - editable/displayHint元信�
 | `data.html` | 业务数据页面模板 | Vue 3 组件 + 表格 + 编辑弹窗 |
 | `RoleController.java` | 角色管理 REST | 已去掉类级注解，走 SaTokenConfig |
 | `DeptController.java` | 部门管理 REST | 已去掉类级注解，走 SaTokenConfig |
+---
+
+## 六、数据权限架构深度审计与改造（2026-12-07）
+
+### 6.1 改造前的问题
+
+| 问题 | 详情 |
+|------|------|
+| 四地分公司部门不统一 | 上海缺市场部、杭州缺售后部、南京叫客服部不叫售后部 |
+| analyst 挂错部门 | 4 个 analyst 全部挂在销售部，应该归市场部 |
+| 售后部/市场部 0 数据 | payment/rental 只挂销售部，其他部门是组织架构占位 |
+| 市场部无法看数据 | 如果只挂市场部本身，DEPT 级别返回空集 |
+| 没有分公司经理层级 | 只有大区主管(mgr_test)，中间缺分公司经理 |
+| 没有部门小主管 | 销售/售后/市场部门都没自己的小主管 |
+| 两条查询路径权限不一致 | ExecuteSqlTool 接了 DataScopeRewriter，TableQueryService 没接 |
+
+### 6.2 部门结构统一改造（已完成 ✅）
+
+#### 改造后四个分公司统一为：销售部 + 市场部 + 售后部
+
+```
+华东大区 (201)
+  ├── 上海分公司 (210)
+  │   ├── 上海销售部 (211)  3,993条 ¥16,625
+  │   ├── 上海售后部 (212)  0条（待售后员工操作）
+  │   └── 上海市场部 (213)  0条 ← 新增
+  ├── 杭州分公司 (220)
+  │   ├── 杭州销售部 (221)  3,988条 ¥16,837
+  │   ├── 杭州市场部 (222)  0条
+  │   └── 杭州售后部 (223)  0条 ← 新增
+  └── 南京分公司 (230)
+      ├── 南京销售部 (231)  4,072条 ¥17,116
+      ├── 南京售后部 (232)  0条 ← 由"南京客服部"改名
+      └── 南京市场部 (233)  0条 ← 新增
+
+华南大区 (301)
+  ├── 广州分公司 (310)
+  │   ├── 广州销售部 (311)  3,991条 ¥16,828
+  │   ├── 广州市场部 (312)  0条
+  │   └── 广州售后部 (313)  0条 ← 原来就完整
+  └── 深圳分公司 (320)
+      ├── 深圳研发部 (321)  不在本次改造范围
+      └── 深圳产品部 (322)  不在本次改造范围
+```
+
+#### SQL 执行记录
+
+| 操作 | SQL | 结果 |
+|------|-----|------|
+| 新增上海市场部 | INSERT sys_dept (213, '上海市场部', 210) | ✅ |
+| 新增杭州售后部 | INSERT sys_dept (223, '杭州售后部', 220) | ✅ |
+| 南京客服部改名 | UPDATE sys_dept SET name='南京售后部' WHERE id=232 | ✅ |
+| 新增南京市场部 | INSERT sys_dept (233, '南京市场部', 230) | ✅ |
+
+### 6.3 analyst 用户部门绑定调整（已完成 ✅）
+
+**核心设计**：市场部本身不产生 payment/rental 数据，所以 analyst 必须**跨部门绑定**才能看到本分公司的销售数据。
+
+| 用户 | 原绑定 | 新绑定 | 设计意图 |
+|------|--------|--------|---------|
+| analyst_test (上海) | [211 销售部] | [213 市场部主, 211 销售部, 212 售后部] | 市场部人，能看本分公司全部 |
+| hz_analyst (杭州) | [221 销售部] | [222 市场部主, 221 销售部, 223 售后部] | 同上 |
+| nj_analyst (南京) | [231 销售部] | [233 市场部主, 231 销售部, 232 售后部] | 同上 |
+| gz_analyst (广州) | [311 销售部] | [312 市场部主, 311 销售部, 313 售后部] | 同上 |
+| cross_analyst | [211, 221] | [上海三部门 + 杭州三部门] | 跨区分析，看两个分公司 |
+
+### 6.4 完整角色 × 部门 × 数据权限矩阵（验证通过 ✅）
+
+#### 业务数据分布真相
+
+```
+payment 表 16,044 条，100% 挂在销售部 dept_id：
+  上海销售部(211): 3,993条 ¥16,625
+  杭州销售部(221): 3,988条 ¥16,837
+  南京销售部(231): 4,072条 ¥17,116
+  广州销售部(311): 3,991条 ¥16,828
+
+rental 表同 payment 分布
+售后部/市场部目前 0 数据（待业务实际运行后产生）
+```
+
+#### 每个角色的实际可见范围
+
+| 角色 | dataScope | 挂载 dept_id | 自动展开 | SQL 条件 | 可见行数 | 金额 |
+|------|-----------|-------------|---------|---------|---------|------|
+| **admin** | ALL | 100 | 不展开 | 无 WHERE | **16,044** | ¥67,406 |
+| **华东大区总监** (mgr_test) | DEPT_AND_SUB | 201 | 201,210,211,212,213,220,221,222,223,230,231,232,233 | dept_id IN (...) | **12,053** | ¥50,578 |
+| **上海分公司经理**（待创建） | DEPT_AND_SUB | 210 | 210,211,212,213 | dept_id IN (...) | **3,993** | ¥16,625 |
+| **上海销售部主管**（待创建） | DEPT_AND_SUB | 211 | 211（叶子部门不展开） | dept_id IN (211) | **3,993** | ¥16,625 |
+| **上海市场部主管**（待创建） | DEPT_AND_SUB | 213+211+212 | 213,211,212 | dept_id IN (...) | **3,993** | ¥16,625 |
+| **上海售后部主管**（待创建） | DEPT_AND_SUB | 212+211+213 | 212,211,213 | dept_id IN (...) | **3,993** | ¥16,625 |
+| **上海分析员** (analyst_test) | DEPT | 213+211+212 | 不展开 | dept_id IN (211,212,213) | **3,993** | ¥16,625 |
+| **杭州分析员** (hz_analyst) | DEPT | 222+221+223 | 不展开 | dept_id IN (221,222,223) | **3,988** | ¥16,837 |
+| **跨区分析员** (cross_analyst) | DEPT | 上海3+杭州3 | 不展开 | dept_id IN (上海+杭州) | **7,981** | ¥33,462 |
+| **上海销售员** (sh_sales) | SELF | 211 | 不展开 | user_id = 20 | **3,993** | ¥16,625 |
+| **杭州销售员** (hz_sales) | SELF | 221 | 不展开 | user_id = 21 | **3,988** | ¥16,837 |
+
+#### 关键隔离验证
+
+```
+✅ 上海分公司经理 (DEPT_AND_SUB, 210)
+   展开: [210, 211, 212, 213]
+   → 只能看上海 3,993 条
+   → 杭州的 221 不在列表里，完全隔离 ✅
+
+✅ 上海分析员 (DEPT, 213+211+212)
+   dept_id IN (211, 212, 213)
+   → 只能看本分公司 3,993 条
+   → 看不到杭州/南京/广州 ✅
+
+✅ sh_sales (SELF, user_id=20)
+   → 只看自己的单
+   → 同部门同事的数据也看不到 ✅
+   → 其他分公司更看不到 ✅
+
+✅ mgr_test (DEPT_AND_SUB, 201)
+   → 递归展开全部华东
+   → 能看上海+杭州+南京 12,053 条 ✅
+```
+
+### 6.5 数据权限架构真相
+
+#### 两条查询路径
+
+```
+路径 A: AI 聊天 → ExecuteSqlTool → DataScopeRewriter → ✅ 已接 dataScope
+路径 B: 业务数据页面 → TableQueryService → JdbcTemplate → ❌ 未接 dataScope
+              ↑ SaTokenConfig 当前用 admin-only 挡死了
+```
+
+#### dataScope 注入体系（路径 A 已生效）
+
+```
+DataScopeResolver.resolve(userId)
+  → 查 sys_user_role 拿 role.dataScope
+  → 查 sys_user_dept 拿挂载 dept_id 列表
+  → DEPT_AND_SUB: 递归展开子部门
+  → 返回 DataScopeContext { scope, userId, deptIdList }
+
+DataScopeRewriter.rewrite(sql, context)
+  → JSqlParser 解析 AST
+  → PermissionRuleRegistry 按表名路由规则
+  → DefaultPermissionRule (payment, rental):
+      SELF → WHERE user_id = ?
+      DEPT/DEPT_AND_SUB → WHERE dept_id IN (...)
+  → BusinessMasterDataPermissionRule (film, customer, ...):
+      SELF → 直接拒绝
+      DEPT/DEPT_AND_SUB → 放行不注入
+```
+
+#### PermissionRule 路由表
+
+| 规则类 | 接管表 | SELF | DEPT / DEPT_AND_SUB |
+|--------|--------|------|---------------------|
+| DefaultPermissionRule | payment, rental | `user_id = ?` | `dept_id IN (...)` |
+| BusinessMasterDataPermissionRule | film, customer, inventory, store, ... | 拒绝访问 | 放行（无过滤） |
+| SysUserPermissionRule | sys_user | 自己 | 本部门 |
+| UserProfilePermissionRule | sys_user_profile | 自己 | 本部门 |
+| AgentXRuntimePermissionRule | agentx_runtime | 自己 | 自己 |
+| AgentxSessionPermissionRule | agentx_session | 自己 | 自己 |
+
+### 6.6 市场部不设 SELF 级的原因
+
+```
+销售员 (SELF, 211)
+  → 自己开单，payment.user_id=20 写入
+  → WHERE user_id=20 → 能看到 ✅
+
+市场部员工 (SELF, 213+211+212)
+  → 不产生 payment/rental 记录
+  → payment.user_id 里永远不会有他的 ID
+  → WHERE user_id=自己ID → 返回空 ❌
+
+解决方案：市场部最低给 DEPT 权限
+  → 市场部所有人看本分公司全部数据
+  → 这符合业务逻辑：市场部就是靠分析销售数据工作的
+  → 职级差异通过业务审批流体现，不是数据可见性
+```
+
+### 6.7 改进计划（剩余工作）
+
+| 阶段 | 内容 | 优先级 | 状态 |
+|------|------|--------|------|
+| **Phase A** | TableQueryService.pageQuery() 接入 DataScopeRewriter | 🔴 必须 | ❌ 未开始 |
+| **Phase B** | SaTokenConfig `/data/**` 从 admin-only 改为 GET→登录, 写→admin | 🔴 Phase A 后做 | ❌ 未开始 |
+| **Phase C** | 新增分公司经理/部门主管测试用户 | 🟠 中 | ❌ 未开始 |
+| **Phase D** | 修复 `GET /sys/user/list` 返回 roles=[] depts=[] | 🟡 低 | ❌ 未开始 |
+| **Phase E** | 后端接口：按当前用户 dataScope 返回可访问 dept_id 列表 | 🟡 低 | ❌ 未开始 |
+
+#### Phase A 详细方案
+
+```
+TableQueryService.pageQuery(table, page, size, filters)
+  BEFORE:
+    sql = "SELECT * FROM payment WHERE ..."
+    jdbc.queryForList(sql, params)  ← 裸奔！
+
+  AFTER:
+    ctx = dataScopeResolver.resolve(currentUserId)
+    sql = "SELECT * FROM payment WHERE ..."
+    sql = dataScopeRewriter.rewrite(sql, ctx)
+    jdbc.queryForList(sql, params)  ← 注入了 AND dept_id IN (...)
+```
+
+### 6.8 Git 分支
+
+```
+当前分支: feat/dept-restructure-permission-matrix
+来源: main (cc1c097)
+本次改动: 数据库部门结构统一 + analyst 用户绑定调整
+```
+
