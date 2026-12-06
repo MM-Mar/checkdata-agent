@@ -238,6 +238,41 @@ createApp({
                 .finally(() => { loading.value = false; });
         };
 
+        const triggerImportCsv = () => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.csv';
+            input.onchange = (e) => handleImportCsv(e.target.files[0]);
+            input.click();
+        };
+
+        const handleImportCsv = async (file) => {
+            if (!file) return;
+            if (!confirm(`确定要导入 ${file.name} 到 ${selectedTable.value.name} 吗？CSV 首行需为列名，主键列将被跳过。`)) return;
+            loading.value = true;
+            try {
+                const user = DA.getCurrentUser();
+                const h = {};
+                if (user && user.token) h['Authorization'] = 'Bearer ' + user.token;
+                const fd = new FormData();
+                fd.append('file', file);
+                const resp = await fetch(`/data/${selectedTable.value.name}/import-csv`, {
+                    method: 'POST', headers: h, body: fd
+                });
+                const json = await resp.json().catch(() => ({}));
+                if (resp.ok && json.code === 200) {
+                    DA.showToast(`导入成功，共 ${json.data.imported} 行`, 'success');
+                    await loadRows();
+                } else {
+                    DA.showToast(json.msg || '导入失败', 'error');
+                }
+            } catch (e) {
+                DA.showToast(e.message, 'error');
+            } finally {
+                loading.value = false;
+            }
+        };
+
         onMounted(async () => {
             const user = await DA.requireAuth();
             if (!user) return;
@@ -256,7 +291,8 @@ createApp({
             filteredTables, totalPages, canExportSelected,
             showModal, modalMode, formData, modalSubmitting,
             selectTable, goPage, exportCsv, formatCell,
-            openInsertModal, openEditModal, closeModal, submitForm, confirmDelete
+            openInsertModal, openEditModal, closeModal, submitForm, confirmDelete,
+            triggerImportCsv, handleImportCsv
         };
     }
 }).mount('#da-data-app');

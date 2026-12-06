@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -142,5 +143,26 @@ public class TableQueryController {
         try { return Long.parseLong(s); } catch (Exception ignore) {}
         try { return Integer.parseInt(s); } catch (Exception ignore) {}
         return s;
+    }
+
+    @PostMapping("/{table}/import-csv")
+    public R<Map<String, Object>> importCsv(
+            @PathVariable String table,
+            @RequestParam("file") MultipartFile file) {
+        try {
+            if (file == null || file.isEmpty()) {
+                return R.error("请选择要导入的 CSV 文件");
+            }
+            byte[] bytes = file.getBytes();
+            int n = tableQueryService.importCsv(table, bytes);
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("imported", n);
+            result.put("table", table);
+            return R.ok(result);
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.error(e.getMessage());
+        }
     }
 }

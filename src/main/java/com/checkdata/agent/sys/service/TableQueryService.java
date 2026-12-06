@@ -420,6 +420,124 @@ public class TableQueryService {
         if (n == 0) throw new IllegalArgumentException("row not found: " + pk.getName() + "=" + pkValue);
     }
 
+    public int importCsv(String table, byte[] csvBytes) {
+        validateTable(table);
+        requireAdmin();
+        String csv = new String(csvBytes, java.nio.charset.StandardCharsets.UTF_8);
+        if (csv.startsWith("\uFEFF")) csv = csv.substring(1);
+        String[] lines = csv.split("\\r?\\n");
+        if (lines.length < 2) throw new IllegalArgumentException("CSV empty or no data rows");
+
+        List<String> headers = parseCsvLine(lines[0]);
+        Set<String> validCols = new LinkedHashSet<>();
+        Set<String> pkCols = new LinkedHashSet<>();
+        for (ColumnInfo c : schemaCache.getOrDefault(table, List.of())) {
+            validCols.add(c.getName());
+            if (c.isPrimaryKey()) pkCols.add(c.getName());
+        }
+        List<String> importCols = new ArrayList<>();
+        for (String h : headers) {
+            String col = h.trim();
+            if (!validCols.contains(col)) throw new IllegalArgumentException("unknown column in CSV: " + col);
+            if (pkCols.contains(col)) continue;
+            importCols.add(col);
+        }
+        if (importCols.isEmpty()) throw new IllegalArgumentException("no valid columns to import");
+
+        int imported = 0;
+        for (int i = 1; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.isEmpty()) continue;
+            List<String> values = parseCsvLine(line);
+            if (values.size() < headers.size()) {
+                while (values.size() < headers.size()) values.add("");
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            for (int j = 0; j < headers.size() && j < values.size(); j++) {
+                String col = headers.get(j).trim();
+                if (pkCols.contains(col)) continue;
+                data.put(col, values.get(j).trim());
+            }
+            try {
+                Map<String, Object> insertData = new LinkedHashMap<>();
+                for (String col : importCols) {
+                    insertData.put(col, convertValue(table, col, data.get(col)));
+                }
+                insertRowInternal(table, insertData);
+                imported++;
+            } catch (Exception e) {
+                log.warn("import row {} fail: {}", i + 1, e.getMessage());
+            }
+        }
+        return imported;
+    }
+
+    private List<String> parseCsvLine(String line) {
+        List<String> result = new ArrayList<>();
+        StringBuilder sb = new StringBuilder();
+        boolean inQuotes = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (inQuotes) {
+                if (c == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        sb.append('"');
+                        i++;
+                    } else {
+                        inQuotes = false;
+                    }
+                } else {
+                    sb.append(c);
+                }
+            } else {
+                if (c == '"') {
+                    inQuotes = true;
+                } else if (c == ',') {
+                    result.add(sb.toString());
+                    sb.setLength(0);
+                } else {
+                    sb.append(c);
+                }
+            }
+        }
+        result.add(sb.toString());
+        return result;
+    }
+
+    private Object convertValue(String table, String column, String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        ColumnInfo ci = null;
+        for (ColumnInfo c : schemaCache.getOrDefault(table, List.of())) {
+            if (c.getName().equals(column)) { ci = c; break; }
+        }
+        if (ci == null) return raw;
+        String tn = (ci.getTypeName() || "").toUpperCase();
+        if (tn.contains("INT") || tn.contains("BIGINT") || tn.contains("SMALLINT") || tn.contains("TINYINT")) {
+            try { return Long.parseLong(raw); } catch (Exception e) { try { return Integer.parseInt(raw); } catch (Exception ignore) {} }
+        }
+        if (tn.contains("DECIMAL") || tn.contains("FLOAT") || tn.contains("DOUBLE") || tn.contains("NUMERIC")) {
+            try { return Double.parseDouble(raw); } catch (Exception ignore) {}
+        }
+        if (tn.contains("BOOL") || tn.contains("BIT")) {
+            return "true".equalsIgnoreCase(raw) || "1".equals(raw) || "yes".equalsIgnoreCase(raw);
+        }
+        return raw;
+    }
+
+    private void insertRowInternal(String table, Map<String, Object> data) {
+        List<String> cols = new ArrayList<>(data.keySet());
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("INSERT INTO ").append(table).append(" (");
+        sql.append(String.join(", ", cols)).append(") VALUES (");
+        for (int i = 0; i < cols.size(); i++) {
+            if (i > 0) sql.append(", ");
+            sql.append("?");
+            args.add(data.get(cols.get(i)));
+        }
+        sql.append(")");
+        jdbc.update(sql.toString(), args.toArray());
+    }
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

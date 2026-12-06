@@ -73,6 +73,9 @@
                             <button v-if="isAdminUser" class="da-btn-success" @click="openInsertModal" :disabled="loading">
                                 <i class="fas fa-plus"></i><span>新增行</span>
                             </button>
+                            <button v-if="isAdminUser" class="da-btn-ghost" @click="triggerImportCsv" :disabled="loading">
+                                <i class="fas fa-file-import"></i><span>导入 CSV</span>
+                            </button>
                             <span class="da-content-meta">
                                 <span>{{ selectedTable.label }}</span>
                                 <span class="da-dot">·</span>
