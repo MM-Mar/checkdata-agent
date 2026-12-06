@@ -24,6 +24,10 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import com.checkdata.agent.common.datascope.DataScopeContext;
+import com.checkdata.agent.common.datascope.DataScopeResolver;
+import com.checkdata.agent.service.DataScopeRewriter;
+import com.checkdata.agent.service.DataScopeRewriter.RewriteException;
 import java.util.Set;
 
 @Slf4j
@@ -169,12 +173,37 @@ public class TableQueryService {
 
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
+    private final DataScopeRewriter dataScopeRewriter;
+    private final DataScopeResolver dataScopeResolver;
 
     public TableQueryService(
             @Qualifier("jdbcTemplate") JdbcTemplate jdbc,
-            DataSource dataSource) {
+            DataSource dataSource,
+            DataScopeRewriter dataScopeRewriter,
+            DataScopeResolver dataScopeResolver) {
         this.jdbc = jdbc;
         this.dataSource = dataSource;
+        this.dataScopeRewriter = dataScopeRewriter;
+        this.dataScopeResolver = dataScopeResolver;
+    }
+
+    private String rewriteWithScope(String sql) {
+        if (!StpUtil.isLogin()) return sql;
+        try {
+            Long userId = StpUtil.getLoginIdAsLong();
+            DataScopeContext ctx = dataScopeResolver.resolve(userId);
+            return dataScopeRewriter.rewrite(sql, ctx);
+        } catch (RewriteException e) {
+            log.warn("[dataScope] rewrite denied: {}", e.getMessage());
+            int whereIdx = sql.upper().find(" WHERE ");
+            if (whereIdx >= 0):
+                return sql + " AND 1=0"
+            else:
+                return sql + " WHERE 1=0"
+        } catch (Exception e) {
+            log.warn("[dataScope] rewrite fail: {}", e.getMessage());
+            return sql
+        }
     }
 
     private final Map<String, List<ColumnInfo>> schemaCache = new LinkedHashMap<>();
@@ -337,9 +366,10 @@ public class TableQueryService {
             if (whereIdx >= 0) countSql.append(sql.substring(whereIdx));
         }
 
+        String rewrittenCountSql = rewriteWithScope(countSql.toString());
         long total;
         try {
-            total = jdbc.queryForObject(countSql.toString(), Long.class, countArgs.toArray());
+            total = jdbc.queryForObject(rewrittenCountSql, Long.class, countArgs.toArray());
         } catch (DataAccessException e) {
             log.warn("count fail {}: {}", table, e.getMessage());
             total = 0;
@@ -353,7 +383,8 @@ public class TableQueryService {
         args.add(size);
         args.add(offset);
 
-        List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
+        String rewrittenSql = rewriteWithScope(sql.toString());
+        List<Map<String, Object>> rows = jdbc.queryForList(rewrittenSql, args.toArray());
 
         List<Map<String, Object>> enriched = enrichRows(table, rows);
         List<Map<String, Object>> masked = maskRowsIfNeeded(table, enriched);
@@ -376,8 +407,9 @@ public class TableQueryService {
         }
         int n = (limit == null || limit <= 0) ? MAX_EXPORT_ROWS : Math.min(limit, MAX_EXPORT_ROWS);
         List<ColumnInfo> cols = schemaCache.get(table);
-        String sql = "SELECT " + String.join(", ", cols.stream().map(ColumnInfo::getName).toList())
+        String baseSql = "SELECT " + String.join(", ", cols.stream().map(ColumnInfo::getName).toList())
                 + " FROM " + table + " LIMIT ?";
+        String sql = rewriteWithScope(baseSql);
         List<Map<String, Object>> rows = jdbc.queryForList(sql, n);
         List<Map<String, Object>> enriched = enrichRows(table, rows);
         List<Map<String, Object>> masked = maskRowsIfNeeded(table, enriched);
@@ -1013,22 +1045,22 @@ public class TableQueryService {
 
     public Map<String, Object> getOverview() {
         Map<String, Object> r = new LinkedHashMap<>();
-        try { r.put("customers", jdbc.queryForObject("SELECT COUNT(*) FROM customer", Long.class)); }
+        try { r.put("customers", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM customer"), Long.class)); }
         catch (Exception e) { r.put("customers", 0L); }
-        try { r.put("films", jdbc.queryForObject("SELECT COUNT(*) FROM film", Long.class)); }
+        try { r.put("films", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM film"), Long.class)); }
         catch (Exception e) { r.put("films", 0L); }
-        try { r.put("inventory", jdbc.queryForObject("SELECT COUNT(*) FROM inventory", Long.class)); }
+        try { r.put("inventory", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM inventory"), Long.class)); }
         catch (Exception e) { r.put("inventory", 0L); }
-        try { r.put("totalRevenue", jdbc.queryForObject("SELECT COALESCE(SUM(amount),0) FROM payment", java.math.BigDecimal.class)); }
+        try { r.put("totalRevenue", jdbc.queryForObject(rewriteWithScope("SELECT COALESCE(SUM(amount),0) FROM payment"), java.math.BigDecimal.class)); }
         catch (Exception e) { r.put("totalRevenue", java.math.BigDecimal.ZERO); }
-        try { r.put("rentals", jdbc.queryForObject("SELECT COUNT(*) FROM rental", Long.class)); }
+        try { r.put("rentals", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM rental"), Long.class)); }
         catch (Exception e) { r.put("rentals", 0L); }
-        try { r.put("activeRentals", jdbc.queryForObject("SELECT COUNT(*) FROM rental WHERE return_date IS NULL", Long.class)); }
+        try { r.put("activeRentals", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM rental WHERE return_date IS NULL"), Long.class)); }
         catch (Exception e) { r.put("activeRentals", 0L); }
 
         try {
             String sql = "SELECT DATE_FORMAT(payment_date, '%Y-%m') AS m, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev FROM payment GROUP BY m ORDER BY m DESC LIMIT 12";
-            List<Map<String, Object>> trends = jdbc.queryForList(sql);
+            List<Map<String, Object>> trends = jdbc.queryForList(rewriteWithScope(sql));
             List<Map<String, Object>> trendList = new ArrayList<>();
             for (Map<String, Object> t : trends) {
                 Map<String, Object> item = new LinkedHashMap<>();
@@ -1041,9 +1073,8 @@ public class TableQueryService {
         } catch (Exception e) { r.put("trend30d", List.of()); }
 
         try {
-            List<Map<String, Object>> rd = jdbc.queryForList(
-                "SELECT rating, COUNT(*) AS cnt FROM film GROUP BY rating ORDER BY FIELD(rating,'G','PG','PG-13','R','NC-17')"
-            );
+            String rdSql = "SELECT rating, COUNT(*) AS cnt FROM film GROUP BY rating ORDER BY FIELD(rating,'G','PG','PG-13','R','NC-17')";
+            List<Map<String, Object>> rd = jdbc.queryForList(rewriteWithScope(rdSql));
             List<Map<String, Object>> rdList = new ArrayList<>();
             for (Map<String, Object> row : rd) {
                 Map<String, Object> item = new LinkedHashMap<>();
@@ -1055,9 +1086,8 @@ public class TableQueryService {
         } catch (Exception e) { r.put("ratingDistribution", List.of()); }
 
         try {
-            List<Map<String, Object>> topFilms = jdbc.queryForList(
-                "SELECT f.title, COUNT(r.rental_id) AS rentals FROM film f JOIN inventory i ON f.film_id=i.film_id JOIN rental r ON i.inventory_id=r.inventory_id GROUP BY f.film_id ORDER BY rentals DESC LIMIT 10"
-            );
+            String topFilmsSql = "SELECT f.title, COUNT(r.rental_id) AS rentals FROM film f JOIN inventory i ON f.film_id=i.film_id JOIN rental r ON i.inventory_id=r.inventory_id GROUP BY f.film_id ORDER BY rentals DESC LIMIT 10";
+            List<Map<String, Object>> topFilms = jdbc.queryForList(rewriteWithScope(topFilmsSql));
             List<Map<String, Object>> filmList = new ArrayList<>();
             for (Map<String, Object> tf : topFilms) {
                 Map<String, Object> item = new LinkedHashMap<>();
@@ -1069,9 +1099,8 @@ public class TableQueryService {
         } catch (Exception e) { r.put("topFilms", List.of()); }
 
         try {
-            List<Map<String, Object>> topCusts = jdbc.queryForList(
-                "SELECT c.first_name, c.last_name, COUNT(r.rental_id) AS rentals FROM customer c JOIN rental r ON c.customer_id=r.customer_id GROUP BY c.customer_id ORDER BY rentals DESC LIMIT 5"
-            );
+            String topCustsSql = "SELECT c.first_name, c.last_name, COUNT(r.rental_id) AS rentals FROM customer c JOIN rental r ON c.customer_id=r.customer_id GROUP BY c.customer_id ORDER BY rentals DESC LIMIT 5";
+            List<Map<String, Object>> topCusts = jdbc.queryForList(rewriteWithScope(topCustsSql));
             List<Map<String, Object>> custList = new ArrayList<>();
             for (Map<String, Object> tc : topCusts) {
                 Map<String, Object> item = new LinkedHashMap<>();
@@ -1086,9 +1115,8 @@ public class TableQueryService {
 
         try {
             Map<String, Object> activeStats = new LinkedHashMap<>();
-            List<Map<String, Object>> activeRows = jdbc.queryForList(
-                "SELECT active, COUNT(*) AS cnt FROM customer GROUP BY active"
-            );
+            String activeSql = "SELECT active, COUNT(*) AS cnt FROM customer GROUP BY active";
+            List<Map<String, Object>> activeRows = jdbc.queryForList(rewriteWithScope(activeSql));
             long active = 0, inactive = 0;
             for (Map<String, Object> ar : activeRows) {
                 Object a = ar.get("active");

@@ -1,4 +1,4 @@
-package com.checkdata.agent.config;
+﻿package com.checkdata.agent.config;
 
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.router.SaRouter;
@@ -91,9 +91,9 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/audit/**")
                     .check(r -> StpUtil.checkRole("admin"));
 
-            // TableQueryController (/data/**) — 整体强制 admin
+            // TableQueryController (/data/**) — GET/HEAD 需登录（dataScope 在 Service 层做行级过滤），写操作 admin
             SaRouter.match("/data/**")
-                    .check(r -> StpUtil.checkRole("admin"));
+                    .check(r -> requireAdminOnWrite());
         })).addPathPatterns("/**");
     }
 

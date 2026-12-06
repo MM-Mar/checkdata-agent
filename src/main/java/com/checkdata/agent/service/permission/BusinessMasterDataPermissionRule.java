@@ -1,9 +1,11 @@
-package com.checkdata.agent.service.permission;
+﻿package com.checkdata.agent.service.permission;
 
 import com.checkdata.agent.common.datascope.DataScopeContext;
 import com.checkdata.agent.common.enums.DataScope;
 import com.checkdata.agent.service.DataScopeRewriter;
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.LongValue;
+import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.schema.Table;
 import org.springframework.stereotype.Component;
 
@@ -28,10 +30,11 @@ public class BusinessMasterDataPermissionRule implements PermissionRule {
         if (ctx == null || ctx.scope() == DataScope.ALL) {
             return null;
         }
-        String tableName = SqlCondSupport.pureName(table);
         if (ctx.scope() == DataScope.SELF) {
-            throw new DataScopeRewriter.RewriteException(
-                    "SELF 级别无权限访问业务主数据表: " + tableName, null);
+            EqualsTo deny = new EqualsTo();
+            deny.setLeftExpression(new LongValue(1));
+            deny.setRightExpression(new LongValue(0));
+            return deny;
         }
         return null;
     }
