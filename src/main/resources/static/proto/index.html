@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>业务查询原型 - 导航</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6fa; color: #2d3748; }
+.proto-badge { display: inline-block; padding: 2px 8px; background: #e2e8f0; border-radius: 4px; font-size: 11px; color: #718096; margin-left: 6px; }
+.proto-header { background: #1a202c; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+.proto-header h1 { font-size: 16px; font-weight: 500; }
+.proto-header .proto-tag { font-size: 12px; background: #4a5568; padding: 3px 10px; border-radius: 12px; }
+.proto-container { max-width: 1200px; margin: 40px auto; padding: 0 24px; }
+.proto-hero { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; padding: 32px; border-radius: 12px; margin-bottom: 32px; }
+.proto-hero h2 { font-size: 22px; margin-bottom: 8px; }
+.proto-hero p { font-size: 14px; opacity: 0.9; line-height: 1.6; }
+.proto-role-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.proto-role-card { background: #fff; border-radius: 10px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; text-decoration: none; color: inherit; display: block; }
+.proto-role-card:hover { transform: translateY(-3px); box-shadow: 0 8px 25px rgba(0,0,0,0.12); }
+.proto-role-icon { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; margin-bottom: 16px; }
+.proto-role-card h3 { font-size: 17px; margin-bottom: 6px; }
+.proto-role-card .proto-desc { font-size: 13px; color: #718096; line-height: 1.5; margin-bottom: 16px; }
+.proto-role-card .proto-queries { font-size: 12px; color: #a0aec0; }
+.proto-role-card .proto-queries span { display: inline-block; padding: 2px 8px; background: #f7fafc; border-radius: 10px; margin: 2px; }
+.icon-employee { background: #bee3f8; color: #2b6cb0; }
+.icon-analyst { background: #c6f6d5; color: #276749; }
+.icon-manager { background: #fefcbf; color: #975a16; }
+</style>
+</head>
+<body>
+<div class="proto-header">
+  <h1>🧭 业务查询原型导航</h1>
+  <span class="proto-tag">原型设计 · 待评审</span>
+</div>
+<div class="proto-container">
+  <div class="proto-hero">
+    <h2>面向角色的业务查询入口</h2>
+    <p>业务人员不需要知道"表"这个概念。<br>
+    每个角色登录后，只看到自己岗位需要的几个具体查询："我今天开了哪些单"、"上海分公司本月收入多少"、"华东大区哪些店超期了"。<br>
+    点击下方角色卡片查看原型 ↓</p>
+  </div>
+  <div class="proto-role-grid">
+    <a class="proto-role-card" href="employee.html">
+      <div class="proto-role-icon icon-employee">🧑‍💼</div>
+      <h3>普通员工<span class="proto-badge">销售员/客服</span></h3>
+      <div class="proto-desc">日常接单、开单、收款。只关心"我的单子"、"我的客户"、"什么片有货"。</div>
+      <div class="proto-queries">
+        <span>📋 我的租赁单</span>
+        <span>👤 我的客户</span>
+        <span>📀 影片查询</span>
+        <span>💰 我的收款</span>
+      </div>
+    </a>
+    <a class="proto-role-card" href="analyst.html">
+      <div class="proto-role-icon icon-analyst">📊</div>
+      <h3>数据分析员<span class="proto-badge">报表/分析</span></h3>
+      <div class="proto-desc">做月度报表、库存周转率、客户画像。看本部门聚合数据，敏感字段脱敏。</div>
+      <div class="proto-queries">
+        <span>📈 收入趋势</span>
+        <span>📦 库存周转</span>
+        <span>👥 客户分布</span>
+        <span>⏰ 超期预警</span>
+        <span>📋 部门业绩报表</span>
+      </div>
+    </a>
+    <a class="proto-role-card" href="manager.html">
+      <div class="proto-role-icon icon-manager">👔</div>
+      <h3>部门主管<span class="proto-badge">大区/分公司</span></h3>
+      <div class="proto-desc">管团队、看区域业绩、做库存调度。需要完整数据 + 下级部门对比。</div>
+      <div class="proto-queries">
+        <span>🏆 区域排名</span>
+        <span>📊 驾驶舱</span>
+        <span>⚠️ 超期监控</span>
+        <span>👥 团队业绩</span>
+        <span>📦 库存调度</span>
+      </div>
+    </a>
+  </div>
+</div>
+</body>
+</html>
