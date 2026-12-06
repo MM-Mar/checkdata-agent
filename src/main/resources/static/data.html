@@ -70,6 +70,9 @@
                             <button v-if="canExportSelected" class="da-btn-ghost" @click="exportCsv" :disabled="loading">
                                 <i class="fas fa-file-export"></i><span>导出 CSV</span>
                             </button>
+                            <button v-if="isAdminUser" class="da-btn-success" @click="openInsertModal" :disabled="loading">
+                                <i class="fas fa-plus"></i><span>新增行</span>
+                            </button>
                             <span class="da-content-meta">
                                 <span>{{ selectedTable.label }}</span>
                                 <span class="da-dot">·</span>
@@ -95,16 +98,17 @@
                                             :class="{ pk: c.primaryKey }">
                                             <i v-if="c.primaryKey" class="fas fa-key da-pk-icon"></i>{{ c.name }}
                                         </th>
+                                        <th v-if="isAdminUser" class="da-op-col">操作</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr v-if="loading">
-                                        <td :colspan="columns.length" class="da-table-empty">
+                                        <td :colspan="columns.length + (isAdminUser ? 1 : 0)" class="da-table-empty">
                                             <i class="fas fa-spinner fa-spin"></i> 加载中...
                                         </td>
                                     </tr>
                                     <tr v-else-if="rows.length === 0">
-                                        <td :colspan="columns.length" class="da-table-empty">
+                                        <td :colspan="columns.length + (isAdminUser ? 1 : 0)" class="da-table-empty">
                                             {{ keyword ? '无匹配数据' : '暂无数据' }}
                                         </td>
                                     </tr>
@@ -112,6 +116,14 @@
                                         <td v-for="c in columns" :key="c.name"
                                             :class="{ pk: c.primaryKey, 'da-cell-null': row[c.name] === null }">
                                             {{ formatCell(row[c.name]) }}
+                                        </td>
+                                        <td v-if="isAdminUser" class="da-op-col">
+                                            <button class="da-op-btn edit" @click="openEditModal(row)" title="编辑">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <button class="da-op-btn del" @click="confirmDelete(row)" title="删除">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -137,6 +149,38 @@
                 </template>
             </div>
         </main>
+    </div>
+
+    <div v-if="showModal" class="da-modal-mask" @click.self="closeModal">
+        <div class="da-modal">
+            <div class="da-modal-header">
+                <h3><i class="fas" :class="modalMode === 'insert' ? 'fa-plus-circle' : 'fa-edit'"></i>
+                    {{ modalMode === 'insert' ? '新增行' : '编辑行' }} · {{ selectedTable.label }}</h3>
+                <button class="da-modal-close" @click="closeModal"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="da-modal-body">
+                <div v-for="c in columns" :key="c.name" class="da-form-row">
+                    <label>
+                        {{ c.name }}
+                        <i v-if="c.primaryKey" class="fas fa-key da-form-pk"></i>
+                        <span v-if="!c.nullable" class="da-form-req">*</span>
+                        <span class="da-form-type">{{ c.typeName }}</span>
+                    </label>
+                    <input v-if="c.primaryKey && modalMode === 'edit'" type="text" :value="formData[c.name]" disabled class="da-input da-input-pk">
+                    <input v-else-if="c.typeName && c.typeName.toUpperCase().includes('TEXT')" type="text"
+                           v-model="formData[c.name]" class="da-input"
+                           :placeholder="c.nullable ? '可空' : '必填'">
+                    <input v-else type="text" v-model="formData[c.name]" class="da-input"
+                           :placeholder="c.nullable ? '可空' : '必填'">
+                </div>
+            </div>
+            <div class="da-modal-footer">
+                <button class="da-btn-ghost" @click="closeModal">取消</button>
+                <button class="da-btn-primary" @click="submitForm" :disabled="modalSubmitting">
+                    <i class="fas fa-check"></i><span>{{ modalSubmitting ? '保存中...' : '保存' }}</span>
+                </button>
+            </div>
+        </div>
     </div>
 
     <script src="js/common.js"></script>
