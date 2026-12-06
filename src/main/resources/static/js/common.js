@@ -378,13 +378,6 @@
             navItems.push({ key: 'conversations', href: 'conversations.html', icon: 'fa-comments', text: '对话轮次' });
             navItems.push({ key: 'files', href: 'files.html', icon: 'fa-folder-open', text: '文件管理' });
             navItems.push({ key: 'users', href: 'users.html', icon: 'fa-users', text: '用户管理' });
-        });
-            navItems.push({ key: 'dept', href: 'dept.html', icon: 'fa-sitemap', text: '部门' });
-            navItems.push({ key: 'data', href: 'data.html', icon: 'fa-database', text: '业务数据' });
-            navItems.push({ key: 'audit', href: 'audit.html', icon: 'fa-clipboard-list', text: '审计日志' });
-            navItems.push({ key: 'conversations', href: 'conversations.html', icon: 'fa-comments', text: '对话轮次' });
-            navItems.push({ key: 'files', href: 'files.html', icon: 'fa-folder-open', text: '文件管理' });
-            navItems.push({ key: 'users', href: 'users.html', icon: 'fa-users', text: '用户管理' });
         }
 
         const navHtml = navItems.map(item =>
