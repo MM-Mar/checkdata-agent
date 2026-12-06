@@ -125,7 +125,8 @@ createApp({
             if (!user) return;
             const headerHost = document.getElementById('da-header-host');
             if (headerHost) {
-                DA.renderHeader(headerHost, user, 'data');
+                headerHost.innerHTML = DA.renderHeader({ active: 'data', user: user });
+                DA.bindHeaderEvents();
             }
             await loadTables();
         });
