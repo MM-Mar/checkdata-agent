@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -244,11 +244,17 @@
                 </div>
                 <div class="da-modal-body">
                     <div class="da-form-row" v-for="col in editableColumns" :key="col.name">
-                        <label class="da-form-label">{{ col.label || col.name }}<span v-if="col.sensitive" class="da-form-lock"><i class="fas fa-shield-halved"></i></span></label>
-                        <input v-if="!col.primaryKey" v-model="formData[col.name]" class="da-form-input"
-                            :placeholder="'请输入' + (col.label || col.name)"
-                            :type="col.typeName.startsWith('INT') || col.typeName.startsWith('DECIMAL') ? 'number' : 'text'" />
-                        <span v-else class="da-form-pk">{{ editingPk ? formData[col.name] : '自动生成' }}</span>
+                        <label class="da-form-label">
+                            <span v-if="!col.nullable" class="da-form-req">*</span>{{ col.label || col.name }}
+                            <span v-if="col.sensitive" class="da-form-lock"><i class="fas fa-shield-halved"></i></span>
+                        </label>
+                        <input v-if="col.displayHint === 'datetime'" type="datetime-local" v-model="formData[col.name]" class="da-form-input" />
+                        <input v-else-if="col.displayHint === 'date'" type="date" v-model="formData[col.name]" class="da-form-input" />
+                        <input v-else-if="col.displayHint === 'badge' || col.typeName === 'BOOLEAN'" type="checkbox" v-model="formData[col.name]" class="da-form-check" />
+                        <input v-else-if="col.displayHint === 'number' || col.displayHint === 'decimal' || col.displayHint === 'currency'" type="number" v-model="formData[col.name]" class="da-form-input"
+                            :step="col.displayHint === 'decimal' || col.displayHint === 'currency' ? '0.01' : '1'" />
+                        <input v-else type="text" v-model="formData[col.name]" class="da-form-input"
+                            :placeholder="'请输入' + (col.label || col.name)" />
                     </div>
                 </div>
                 <div class="da-modal-footer">

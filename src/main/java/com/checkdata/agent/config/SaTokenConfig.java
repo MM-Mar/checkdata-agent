@@ -91,18 +91,13 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/audit/**")
                     .check(r -> StpUtil.checkRole("admin"));
 
-            // TableQueryController (/data/**) — GET checkLogin / export admin / POST PUT DELETE admin
+            // TableQueryController (/data/**) — GET/export checkLogin / POST PUT DELETE admin
             SaRouter.match("/data/**")
                     .check(r -> {
                         HttpServletRequest req = currentRequest();
                         String method = req != null ? req.getMethod() : "GET";
-                        String uri = req != null ? req.getRequestURI() : "";
                         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
-                            if (uri.contains("/export")) {
-                                StpUtil.checkRole("admin");
-                            } else {
-                                StpUtil.checkLogin();
-                            }
+                            StpUtil.checkLogin();
                         } else {
                             StpUtil.checkRole("admin");
                         }

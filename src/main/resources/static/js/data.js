@@ -1,4 +1,4 @@
-﻿const { createApp, ref, computed, onMounted, watch } = Vue;
+const { createApp, ref, computed, onMounted, watch } = Vue;
 
 createApp({
     setup() {
@@ -80,7 +80,7 @@ createApp({
 
         const currentTableInfo = computed(() => tables.value.find(t => t.name === selectedTable.value));
         const currentTableLabel = computed(() => currentTableInfo.value ? currentTableInfo.value.label : '');
-        const editableColumns = computed(() => columns.value.filter(c => !c.primaryKey && c.name !== 'last_update' && c.name !== 'create_date'));
+        const editableColumns = computed(() => columns.value.filter(c => c.editable !== false));
         const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 
         const pageNumbers = computed(() => {
@@ -160,6 +160,11 @@ createApp({
         const formData = ref({});
         const saving = ref(false);
 
+        const formatDateForInput = (v) => {
+            if (!v) return '';
+            const s = String(v).replace('T', ' ').slice(0, 16);
+            return s.replace(' ', 'T');
+        };
         const openEdit = (row) => {
             editingPk.value = null;
             const d = {};
@@ -167,9 +172,10 @@ createApp({
                 if (row) {
                     if (c.primaryKey) editingPk.value = row[c.name];
                     let v = row[c.name];
-                    if (c.typeName === 'BOOLEAN' || c.typeName === 'TINYINT') v = v === true || v === 1 ? 'true' : 'false';
-                    else v = v == null ? '' : String(v);
-                    d[c.name] = v;
+                    if (v == null) d[c.name] = '';
+                    else if (c.displayHint === 'datetime' || c.displayHint === 'date') d[c.name] = formatDateForInput(v);
+                    else if (c.typeName === 'BOOLEAN' || c.typeName === 'TINYINT') d[c.name] = (v === true || v === 1) ? 'true' : 'false';
+                    else d[c.name] = String(v);
                 } else {
                     d[c.name] = '';
                 }
@@ -192,17 +198,22 @@ createApp({
         };
 
         const saveRow = async () => {
+            const reqCol = editableColumns.value.find(c => !c.nullable && (!formData.value[c.name] || formData.value[c.name] === ''));
+            if (reqCol) { DA.toast(`「${reqCol.label || reqCol.name}」为必填项`, 'error'); return; }
             saving.value = true;
             try {
                 const pkCol = columns.value.find(c => c.primaryKey);
                 const payload = {};
                 Object.keys(formData.value).forEach(k => {
-                    if (formData.value[k] === '' || formData.value[k] == null) return;
                     const col = columns.value.find(c => c.name === k);
+                    if (!col || col.editable === false) return;
+                    if (formData.value[k] === '' || formData.value[k] == null) return;
                     let v = formData.value[k];
                     if (col) {
+                        if (col.displayHint === 'datetime' && v.includes('T')) v = v.replace('T', ' ') + ':00';
+                        else if (col.displayHint === 'date' && v.includes('T')) v = v.split('T')[0];
                         if (col.typeName === 'BOOLEAN') v = v === 'true' || v === true;
-                        else if (col.typeName && col.typeName.includes('INT') || col.typeName === 'DECIMAL' || col.typeName === 'FLOAT') v = Number(v);
+                        else if (col.typeName && (col.typeName.includes('INT') || col.typeName === 'DECIMAL' || col.typeName === 'FLOAT')) v = Number(v);
                     }
                     payload[k] = v;
                 });
@@ -226,8 +237,20 @@ createApp({
         };
 
         const exportCsv = async () => {
-            const url = `/data/${selectedTable.value}/export`;
-            window.location.href = url;
+            try {
+                const token = DA.getToken();
+                const url = `/data/${selectedTable.value}/export`;
+                const resp = await fetch(url, { headers: { satoken: token } });
+                if (!resp.ok) throw new Error(`导出失败: ${resp.status}`);
+                const blob = await resp.blob();
+                const fname = resp.headers.get('Content-Disposition')?.match(/filename="?(.+?)"?$/)?.[1] || `${selectedTable.value}.csv`;
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = decodeURIComponent(fname);
+                a.click();
+                URL.revokeObjectURL(a.href);
+                DA.toast('导出成功', 'success');
+            } catch (e) { DA.toast(e.message || '导出失败', 'error'); }
         };
 
         // ===== INIT =====
@@ -253,7 +276,7 @@ createApp({
             manageKeyword, loadingRows, currentTableInfo, currentTableLabel,
             editableColumns, totalPages, pageNumbers,
             loadManage, selectTable, loadSchema, loadRows, goPage, maskVal,
-            showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv
+            showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv, formatDateForInput
         };
     }
 }).mount('#da-data-app');

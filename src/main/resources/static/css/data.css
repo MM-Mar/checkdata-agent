@@ -1,4 +1,4 @@
-﻿.da-dashboard-main {
+.da-dashboard-main {
     padding: 24px 28px;
     max-width: 1400px;
     margin: 0 auto;
@@ -846,3 +846,6 @@
 
 .da-td-money { text-align: right; font-variant-numeric: tabular-nums; }
 .da-td-money:hover { color: #1976d2; }
+.da-form-req { color: #ef4444; margin-right: 2px; font-weight: 700; }
+.da-form-check { width: 18px; height: 18px; accent-color: #3b82f6; margin-top: 4px; }
+.da-form-input[type="datetime-local"], .da-form-input[type="date"] { font-family: inherit; }
