@@ -225,14 +225,20 @@ public class TableQueryService {
                 while (rs.next()) {
                     String colName = rs.getString("COLUMN_NAME");
                     String colLabel = COLUMN_LABELS.getOrDefault(table, Map.of()).getOrDefault(colName, colName);
+                    String typeName = rs.getString("TYPE_NAME");
+                    boolean isPk = pkCols.contains(colName);
+                    boolean editable = !isPk && !NON_EDITABLE_COLUMNS.contains(colName);
+                    String displayHint = computeDisplayHint(typeName, colName);
                     cols.add(new ColumnInfo(
                             colName,
                             colLabel,
-                            rs.getString("TYPE_NAME"),
+                            typeName,
                             rs.getInt("COLUMN_SIZE"),
                             "YES".equalsIgnoreCase(rs.getString("IS_NULLABLE")),
-                            pkCols.contains(colName),
-                            SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).contains(colName)
+                            isPk,
+                            SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).contains(colName),
+                            editable,
+                            displayHint
                     ));
                 }
             }
@@ -691,6 +697,8 @@ public class TableQueryService {
             ci.setNullable(true);
             ci.setPrimaryKey(false);
             ci.setSensitive(false);
+            ci.setEditable(false);
+            ci.setDisplayHint(null);
             base.add(ci);
         }
         return base;
@@ -739,6 +747,21 @@ public class TableQueryService {
         }
     }
 
+    private static final Set<String> NON_EDITABLE_COLUMNS = Set.of("last_update", "create_date", "last_updated", "created_at", "updated_at");
+
+    private String computeDisplayHint(String typeName, String colName) {
+        if (colName == null) return null;
+        String tn = typeName != null ? typeName.toUpperCase() : "";
+        String cn = colName.toLowerCase();
+        if (cn.contains("amount") || cn.contains("price") || cn.contains("cost") || cn.contains("rate")) return "currency";
+        if (cn.equals("active") || tn.contains("BOOL") || tn.contains("BIT")) return "badge";
+        if (tn.contains("DATETIME") || tn.contains("TIMESTAMP")) return "datetime";
+        if (tn.contains("DATE")) return "date";
+        if (tn.contains("INT") || tn.contains("BIGINT") || tn.contains("SMALLINT") || tn.contains("TINYINT")) return "number";
+        if (tn.contains("DECIMAL") || tn.contains("FLOAT") || tn.contains("DOUBLE") || tn.contains("NUMERIC")) return "decimal";
+        return null;
+    }
+
     private List<String> whitelistColumns(String table, Map<String, Object> data, boolean excludePk) {
         Map<String, Boolean> valid = new LinkedHashMap<>();
         for (ColumnInfo c : schemaCache.getOrDefault(table, List.of())) {
@@ -750,6 +773,7 @@ public class TableQueryService {
                 throw new IllegalArgumentException("illegal column: " + e.getKey());
             }
             if (excludePk && valid.get(e.getKey())) continue;
+            if (NON_EDITABLE_COLUMNS.contains(e.getKey())) continue;
             out.add(e.getKey());
         }
         return out;
@@ -948,6 +972,8 @@ public class TableQueryService {
         private boolean nullable;
         private boolean primaryKey;
         private boolean sensitive;
+        private boolean editable;
+        private String displayHint;
     }
 
     @Data
