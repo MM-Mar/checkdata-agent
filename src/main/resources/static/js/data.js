@@ -36,7 +36,7 @@ createApp({
         const headers = () => {
             const user = DA.getCurrentUser();
             const h = { 'Content-Type': 'application/json' };
-            if (user && user.token) h['Authorization'] = 'Bearer ' + user.token;
+            if (user && user.token) h['satoken'] = user.token;
             return h;
         };
 
@@ -117,7 +117,7 @@ createApp({
             try {
                 const user = DA.getCurrentUser();
                 const h = {};
-                if (user && user.token) h['Authorization'] = 'Bearer ' + user.token;
+                if (user && user.token) h['satoken'] = user.token;
                 const resp = await fetch(`/data/${selectedTable.value.name}/export`, { headers: h });
                 if (!resp.ok) throw new Error('导出失败');
                 const blob = await resp.blob();
@@ -253,7 +253,7 @@ createApp({
             try {
                 const user = DA.getCurrentUser();
                 const h = {};
-                if (user && user.token) h['Authorization'] = 'Bearer ' + user.token;
+                if (user && user.token) h['satoken'] = user.token;
                 const fd = new FormData();
                 fd.append('file', file);
                 const resp = await fetch(`/data/${selectedTable.value.name}/import-csv`, {
