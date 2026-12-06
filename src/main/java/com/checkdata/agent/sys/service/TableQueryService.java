@@ -275,6 +275,94 @@ public class TableQueryService {
         return MAX_EXPORT_ROWS;
     }
 
+    private void requireAdmin() {
+        try {
+            StpUtil.checkRole("admin");
+        } catch (Exception e) {
+            throw new SecurityException("admin required");
+        }
+    }
+
+    private List<String> whitelistColumns(String table, Map<String, Object> data, boolean excludePk) {
+        Map<String, Boolean> valid = new LinkedHashMap<>();
+        for (ColumnInfo c : schemaCache.getOrDefault(table, List.of())) {
+            valid.put(c.getName(), c.isPrimaryKey());
+        }
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, Object> e : data.entrySet()) {
+            if (!valid.containsKey(e.getKey())) {
+                throw new IllegalArgumentException("illegal column: " + e.getKey());
+            }
+            if (excludePk && valid.get(e.getKey())) continue;
+            out.add(e.getKey());
+        }
+        return out;
+    }
+
+    private ColumnInfo pkColumn(String table) {
+        for (ColumnInfo c : schemaCache.getOrDefault(table, List.of())) {
+            if (c.isPrimaryKey()) return c;
+        }
+        return null;
+    }
+
+    public Map<String, Object> insertRow(String table, Map<String, Object> data) {
+        validateTable(table);
+        requireAdmin();
+        List<String> cols = whitelistColumns(table, data, true);
+        if (cols.isEmpty()) throw new IllegalArgumentException("no valid columns to insert");
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("INSERT INTO ").append(table).append(" (");
+        sql.append(String.join(", ", cols)).append(") VALUES (");
+        for (int i = 0; i < cols.size(); i++) {
+            if (i > 0) sql.append(", ");
+            sql.append("?");
+            args.add(data.get(cols.get(i)));
+        }
+        sql.append(")");
+        int n = jdbc.update(sql.toString(), args.toArray());
+        if (n == 0) throw new RuntimeException("insert failed");
+        ColumnInfo pk = pkColumn(table);
+        Map<String, Object> row = new LinkedHashMap<>(data);
+        if (pk != null) {
+            try {
+                Object id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+                row.put(pk.getName(), id);
+            } catch (Exception ignore) {}
+        }
+        return row;
+    }
+
+    public Map<String, Object> updateRow(String table, Map<String, Object> data, Object pkValue) {
+        validateTable(table);
+        requireAdmin();
+        ColumnInfo pk = pkColumn(table);
+        if (pk == null) throw new IllegalArgumentException("table has no primary key");
+        List<String> cols = whitelistColumns(table, data, true);
+        if (cols.isEmpty()) throw new IllegalArgumentException("no valid columns to update");
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("UPDATE ").append(table).append(" SET ");
+        for (int i = 0; i < cols.size(); i++) {
+            if (i > 0) sql.append(", ");
+            sql.append(cols.get(i)).append(" = ?");
+            args.add(data.get(cols.get(i)));
+        }
+        sql.append(" WHERE ").append(pk.getName()).append(" = ?");
+        args.add(pkValue);
+        int n = jdbc.update(sql.toString(), args.toArray());
+        if (n == 0) throw new IllegalArgumentException("row not found: " + pk.getName() + "=" + pkValue);
+        return jdbc.queryForMap("SELECT * FROM " + table + " WHERE " + pk.getName() + " = ?", pkValue);
+    }
+
+    public void deleteRow(String table, Object pkValue) {
+        validateTable(table);
+        requireAdmin();
+        ColumnInfo pk = pkColumn(table);
+        if (pk == null) throw new IllegalArgumentException("table has no primary key");
+        int n = jdbc.update("DELETE FROM " + table + " WHERE " + pk.getName() + " = ?", pkValue);
+        if (n == 0) throw new IllegalArgumentException("row not found: " + pk.getName() + "=" + pkValue);
+    }
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
