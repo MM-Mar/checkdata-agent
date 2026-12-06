@@ -24,64 +24,59 @@
         <div id="da-header-host"></div>
 
         <main class="da-data-main">
-            <div class="da-data-layout">
-                <aside class="da-data-sidebar">
-                    <div class="da-sidebar-title">
-                        <i class="fas fa-database"></i> 业务数据表
-                        <span class="da-table-count">{{ tables.length }}</span>
-                    </div>
-                    <div class="da-sidebar-search">
+            <div class="da-data-page">
+                <div class="da-page-header">
+                    <h2><i class="fas fa-database"></i> 业务数据表 <span class="da-table-count">{{ tables.length }}</span></h2>
+                    <div class="da-keyword-wrap">
                         <i class="fas fa-search"></i>
-                        <input v-model="tableFilter" type="text" placeholder="搜索表名 / 标签...">
+                        <input v-model="keyword" type="text" placeholder="关键字搜索所有文本列..."
+                               @keyup.enter="goPage(1)" @clear="goPage(1)">
                     </div>
-                    <div class="da-sidebar-list">
+                </div>
+
+                <div v-if="tables.length === 0" class="da-empty-state da-empty-tip">
+                    <i class="fas fa-inbox"></i>
+                    <p>当前角色暂无业务数据表访问权限</p>
+                    <span class="da-empty-sub">请联系管理员配置数据权限</span>
+                </div>
+
+                <template v-else>
+                    <div class="da-table-filter">
+                        <i class="fas fa-filter"></i>
+                        <input v-model="tableFilter" type="text" placeholder="过滤表名 / 标签..." class="da-filter-input">
+                    </div>
+
+                    <div class="da-table-grid">
                         <div v-for="t in filteredTables" :key="t.name"
-                             class="da-table-item"
+                             class="da-table-card"
                              :class="{ active: selectedTable && selectedTable.name === t.name }"
                              @click="selectTable(t)">
-                            <i class="fas fa-table da-table-icon"></i>
-                            <div class="da-table-info">
-                                <div class="da-table-name">{{ t.name }}</div>
-                                <div class="da-table-meta">{{ t.label }} · {{ t.rows }} 行 · {{ t.columns }} 列</div>
+                            <i class="fas fa-table da-card-icon"></i>
+                            <div class="da-card-info">
+                                <div class="da-card-name">{{ t.name }}</div>
+                                <div class="da-card-meta">{{ t.label }} · {{ t.rows }} 行 · {{ t.columns }} 列</div>
                             </div>
                         </div>
-                        <div v-if="filteredTables.length === 0" class="da-sidebar-empty">
-                            无匹配表
+                        <div v-if="filteredTables.length === 0" class="da-grid-empty">
+                            <i class="fas fa-search"></i> 无匹配表
                         </div>
                     </div>
-                </aside>
 
-                <section class="da-data-content">
-                    <div v-if="!selectedTable" class="da-empty-state">
-                        <i class="fas fa-database"></i>
-                        <p>从左侧选择一张业务表开始浏览</p>
-                    </div>
-
-                    <template v-else>
-                        <div class="da-content-header">
-                            <div>
-                                <h2><i class="fas fa-table"></i> {{ selectedTable.name }}</h2>
-                                <div class="da-content-meta">
-                                    <span>{{ selectedTable.label }}</span>
-                                    <span class="da-dot">·</span>
-                                    <span>共 {{ total }} 行</span>
-                                    <span class="da-dot">·</span>
-                                    <span>{{ columns.length }} 列</span>
-                                </div>
-                            </div>
-                            <div class="da-content-actions">
-                                <div class="da-keyword-wrap">
-                                    <i class="fas fa-search"></i>
-                                    <input v-model="keyword" type="text" placeholder="关键字搜索所有文本列..."
-                                           @keyup.enter="goPage(1)" @clear="goPage(1)">
-                                </div>
-                                <button class="da-btn-primary" @click="goPage(1)" :disabled="loading">
-                                    <i class="fas fa-search"></i><span>查询</span>
-                                </button>
-                                <button v-if="canExportSelected" class="da-btn-ghost" @click="exportCsv" :disabled="loading">
-                                    <i class="fas fa-file-export"></i><span>导出 CSV</span>
-                                </button>
-                            </div>
+                    <template v-if="selectedTable">
+                        <div class="da-content-actions">
+                            <button class="da-btn-primary" @click="goPage(1)" :disabled="loading">
+                                <i class="fas fa-search"></i><span>查询</span>
+                            </button>
+                            <button v-if="canExportSelected" class="da-btn-ghost" @click="exportCsv" :disabled="loading">
+                                <i class="fas fa-file-export"></i><span>导出 CSV</span>
+                            </button>
+                            <span class="da-content-meta">
+                                <span>{{ selectedTable.label }}</span>
+                                <span class="da-dot">·</span>
+                                <span>共 {{ total }} 行</span>
+                                <span class="da-dot">·</span>
+                                <span>{{ columns.length }} 列</span>
+                            </span>
                         </div>
 
                         <div class="da-schema-hint">
@@ -139,7 +134,7 @@
                             </select>
                         </div>
                     </template>
-                </section>
+                </template>
             </div>
         </main>
     </div>

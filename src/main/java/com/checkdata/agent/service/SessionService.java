@@ -1,5 +1,6 @@
 package com.checkdata.agent.service;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.checkdata.agent.auth.service.AuthService;
 import com.checkdata.agent.domain.entities.CheckdataConversation;
 import com.checkdata.agent.domain.entities.CheckdataFile;
@@ -52,16 +53,18 @@ public class SessionService {
         int p = page == null || page < 0 ? 0 : page;
         int s = size == null || size <= 0 ? DEFAULT_PAGE_SIZE : size;
 
+        boolean isAdmin = StpUtil.isLogin() && StpUtil.hasRole("admin");
         String currentUserId = currentUserIdOrNull();
-        if (currentUserId == null) {
+        if (currentUserId == null && !isAdmin) {
             return ConversationPage.empty(p, s);
         }
 
-        List<CheckdataConversation> all = conversationMapper.selectList(
-                new LambdaQueryWrapper<CheckdataConversation>()
-                        .eq(CheckdataConversation::getUserId, currentUserId)
-                        .orderByDesc(CheckdataConversation::getCreatedAt)
-        );
+        LambdaQueryWrapper<CheckdataConversation> wrapper = new LambdaQueryWrapper<>();
+        if (!isAdmin) {
+            wrapper.eq(CheckdataConversation::getUserId, currentUserId);
+        }
+        wrapper.orderByDesc(CheckdataConversation::getCreatedAt);
+        List<CheckdataConversation> all = conversationMapper.selectList(wrapper);
         if (all.isEmpty()) {
             return ConversationPage.empty(p, s);
         }
@@ -98,17 +101,19 @@ public class SessionService {
      * 查询会话详情（包含所有问答轮次，按时间正序）。
      */
     public ConversationDetailVO getConversation(String conversationId) {
+        boolean isAdmin = StpUtil.isLogin() && StpUtil.hasRole("admin");
         String currentUserId = currentUserIdOrNull();
-        if (currentUserId == null) {
+        if (currentUserId == null && !isAdmin) {
             return null;
         }
 
-        List<CheckdataConversation> sessions = conversationMapper.selectList(
-                new LambdaQueryWrapper<CheckdataConversation>()
-                        .eq(CheckdataConversation::getConversationId, conversationId)
-                        .eq(CheckdataConversation::getUserId, currentUserId)
-                        .orderByAsc(CheckdataConversation::getCreatedAt)
-        );
+        LambdaQueryWrapper<CheckdataConversation> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(CheckdataConversation::getConversationId, conversationId);
+        if (!isAdmin) {
+            wrapper.eq(CheckdataConversation::getUserId, currentUserId);
+        }
+        wrapper.orderByAsc(CheckdataConversation::getCreatedAt);
+        List<CheckdataConversation> sessions = conversationMapper.selectList(wrapper);
         if (sessions.isEmpty()) {
             return null;
         }
@@ -279,15 +284,17 @@ public class SessionService {
      * 删除会话（仅当前用户自己的）。
      */
     public boolean deleteConversation(String conversationId) {
+        boolean isAdmin = StpUtil.isLogin() && StpUtil.hasRole("admin");
         String currentUserId = currentUserIdOrNull();
-        if (currentUserId == null) {
+        if (currentUserId == null && !isAdmin) {
             return false;
         }
-        int deleted = conversationMapper.delete(
-                new LambdaQueryWrapper<CheckdataConversation>()
-                        .eq(CheckdataConversation::getConversationId, conversationId)
-                        .eq(CheckdataConversation::getUserId, currentUserId)
-        );
+        LambdaQueryWrapper<CheckdataConversation> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(CheckdataConversation::getConversationId, conversationId);
+        if (!isAdmin) {
+            wrapper.eq(CheckdataConversation::getUserId, currentUserId);
+        }
+        int deleted = conversationMapper.delete(wrapper);
         sessionMapper.delete(
                 new LambdaQueryWrapper<CheckdataSession>()
                         .eq(CheckdataSession::getConversationId, conversationId)
