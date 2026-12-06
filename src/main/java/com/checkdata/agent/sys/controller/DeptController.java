@@ -1,6 +1,5 @@
 package com.checkdata.agent.sys.controller;
 
-import cn.dev33.satoken.annotation.SaCheckRole;
 import com.checkdata.agent.common.R;
 import com.checkdata.agent.common.audit.AuditLog;
 import com.checkdata.agent.sys.dto.DeptFormDTO;
@@ -28,7 +27,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/sys/dept")
 @RequiredArgsConstructor
-@SaCheckRole("admin")
 public class DeptController {
 
     private final DeptService deptService;

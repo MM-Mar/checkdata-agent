@@ -99,11 +99,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
 
     private void requireAdminOnWrite() {
         HttpServletRequest req = currentRequest();
-        if (req == null) {
-            StpUtil.checkRole("admin");
-            return;
-        }
-        String method = req.getMethod();
+        String method = req != null ? req.getMethod() : "GET";
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
             return;
         }
