@@ -8,11 +8,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -87,6 +92,77 @@ public class TableQueryController {
                     .body(out);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(403).body(e.getMessage().getBytes());
+        }
+    }
+
+    @PostMapping("/{table}/rows")
+    public R<Map<String, Object>> insertRow(
+            @PathVariable String table,
+            @RequestBody Map<String, Object> data) {
+        try {
+            return R.ok(tableQueryService.insertRow(table, data));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.error(e.getMessage());
+        }
+    }
+
+    @PutMapping("/{table}/rows/{pkValue}")
+    public R<Map<String, Object>> updateRow(
+            @PathVariable String table,
+            @PathVariable String pkValue,
+            @RequestBody Map<String, Object> data) {
+        try {
+            Object pk = parsePk(pkValue);
+            return R.ok(tableQueryService.updateRow(table, data, pk));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.error(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/{table}/rows/{pkValue}")
+    public R<Void> deleteRow(
+            @PathVariable String table,
+            @PathVariable String pkValue) {
+        try {
+            Object pk = parsePk(pkValue);
+            tableQueryService.deleteRow(table, pk);
+            return R.ok();
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.error(e.getMessage());
+        }
+    }
+
+    private Object parsePk(String s) {
+        if (s == null) return null;
+        try { return Long.parseLong(s); } catch (Exception ignore) {}
+        try { return Integer.parseInt(s); } catch (Exception ignore) {}
+        return s;
+    }
+
+    @PostMapping("/{table}/import-csv")
+    public R<Map<String, Object>> importCsv(
+            @PathVariable String table,
+            @RequestParam("file") MultipartFile file) {
+        try {
+            if (file == null || file.isEmpty()) {
+                return R.error("请选择要导入的 CSV 文件");
+            }
+            byte[] bytes = file.getBytes();
+            int n = tableQueryService.importCsv(table, bytes);
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("imported", n);
+            result.put("table", table);
+            return R.ok(result);
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.error(e.getMessage());
         }
     }
 }

@@ -53,6 +53,14 @@ public class TableQueryService {
             Map.entry("store", "store")
     );
 
+    private static final Map<String, Set<String>> SENSITIVE_COLUMNS = Map.ofEntries(
+            Map.entry("customer", Set.of("email")),
+            Map.entry("address", Set.of("phone")),
+            Map.entry("staff", Set.of("email", "password")),
+            Map.entry("payment", Set.of("amount")),
+            Map.entry("film", Set.of("replacement_cost"))
+    );
+
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
 
@@ -114,7 +122,8 @@ public class TableQueryService {
                             rs.getString("TYPE_NAME"),
                             rs.getInt("COLUMN_SIZE"),
                             "YES".equalsIgnoreCase(rs.getString("IS_NULLABLE")),
-                            pkCols.contains(rs.getString("COLUMN_NAME"))
+                            pkCols.contains(rs.getString("COLUMN_NAME")),
+                            SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).contains(rs.getString("COLUMN_NAME"))
                     ));
                 }
             }
@@ -237,7 +246,7 @@ public class TableQueryService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("table", table);
         result.put("columns", cols);
-        result.put("rows", rows);
+        result.put("rows", maskRowsIfNeeded(table, rows));
         result.put("total", total);
         result.put("page", page);
         result.put("size", size);
@@ -253,7 +262,8 @@ public class TableQueryService {
         List<ColumnInfo> cols = schemaCache.get(table);
         String sql = "SELECT " + String.join(", ", cols.stream().map(ColumnInfo::getName).toList())
                 + " FROM " + table + " LIMIT ?";
-        return jdbc.queryForList(sql, n);
+        List<Map<String, Object>> rows = jdbc.queryForList(sql, n);
+        return maskRowsIfNeeded(table, rows);
     }
 
     public void validateTable(String table) {
@@ -263,6 +273,53 @@ public class TableQueryService {
         if (!table.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
             throw new IllegalArgumentException("illegal table name: " + table);
         }
+    }
+
+    private boolean isAdminRole() {
+        try {
+            return StpUtil.getRoleList().contains("admin");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isSensitive(String table, String column) {
+        Set<String> cols = SENSITIVE_COLUMNS.get(table);
+        return cols != null && cols.contains(column);
+    }
+
+    private Object maskValue(String column, Object value) {
+        if (value == null) return null;
+        if (value instanceof String s) {
+            if (s.contains("@")) {
+                int at = s.indexOf('@');
+                String prefix = s.charAt(0) + "***";
+                return prefix + s.substring(at);
+            }
+            if (s.length() >= 7) {
+                return s.substring(0, 3) + "****" + s.substring(s.length() - 4);
+            }
+            return "****";
+        }
+        return "****";
+    }
+
+    private List<Map<String, Object>> maskRowsIfNeeded(String table, List<Map<String, Object>> rows) {
+        if (isAdminRole()) return rows;
+        if (SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).isEmpty()) return rows;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> masked = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> e : row.entrySet()) {
+                if (isSensitive(table, e.getKey())) {
+                    masked.put(e.getKey(), maskValue(e.getKey(), e.getValue()));
+                } else {
+                    masked.put(e.getKey(), e.getValue());
+                }
+            }
+            out.add(masked);
+        }
+        return out;
     }
 
     private boolean isStringType(String typeName) {
@@ -275,6 +332,212 @@ public class TableQueryService {
         return MAX_EXPORT_ROWS;
     }
 
+    private void requireAdmin() {
+        try {
+            StpUtil.checkRole("admin");
+        } catch (Exception e) {
+            throw new SecurityException("admin required");
+        }
+    }
+
+    private List<String> whitelistColumns(String table, Map<String, Object> data, boolean excludePk) {
+        Map<String, Boolean> valid = new LinkedHashMap<>();
+        for (ColumnInfo c : schemaCache.getOrDefault(table, List.of())) {
+            valid.put(c.getName(), c.isPrimaryKey());
+        }
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, Object> e : data.entrySet()) {
+            if (!valid.containsKey(e.getKey())) {
+                throw new IllegalArgumentException("illegal column: " + e.getKey());
+            }
+            if (excludePk && valid.get(e.getKey())) continue;
+            out.add(e.getKey());
+        }
+        return out;
+    }
+
+    private ColumnInfo pkColumn(String table) {
+        for (ColumnInfo c : schemaCache.getOrDefault(table, List.of())) {
+            if (c.isPrimaryKey()) return c;
+        }
+        return null;
+    }
+
+    public Map<String, Object> insertRow(String table, Map<String, Object> data) {
+        validateTable(table);
+        requireAdmin();
+        List<String> cols = whitelistColumns(table, data, true);
+        if (cols.isEmpty()) throw new IllegalArgumentException("no valid columns to insert");
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("INSERT INTO ").append(table).append(" (");
+        sql.append(String.join(", ", cols)).append(") VALUES (");
+        for (int i = 0; i < cols.size(); i++) {
+            if (i > 0) sql.append(", ");
+            sql.append("?");
+            args.add(data.get(cols.get(i)));
+        }
+        sql.append(")");
+        int n = jdbc.update(sql.toString(), args.toArray());
+        if (n == 0) throw new RuntimeException("insert failed");
+        ColumnInfo pk = pkColumn(table);
+        Map<String, Object> row = new LinkedHashMap<>(data);
+        if (pk != null) {
+            try {
+                Object id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+                row.put(pk.getName(), id);
+            } catch (Exception ignore) {}
+        }
+        return row;
+    }
+
+    public Map<String, Object> updateRow(String table, Map<String, Object> data, Object pkValue) {
+        validateTable(table);
+        requireAdmin();
+        ColumnInfo pk = pkColumn(table);
+        if (pk == null) throw new IllegalArgumentException("table has no primary key");
+        List<String> cols = whitelistColumns(table, data, true);
+        if (cols.isEmpty()) throw new IllegalArgumentException("no valid columns to update");
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("UPDATE ").append(table).append(" SET ");
+        for (int i = 0; i < cols.size(); i++) {
+            if (i > 0) sql.append(", ");
+            sql.append(cols.get(i)).append(" = ?");
+            args.add(data.get(cols.get(i)));
+        }
+        sql.append(" WHERE ").append(pk.getName()).append(" = ?");
+        args.add(pkValue);
+        int n = jdbc.update(sql.toString(), args.toArray());
+        if (n == 0) throw new IllegalArgumentException("row not found: " + pk.getName() + "=" + pkValue);
+        return jdbc.queryForMap("SELECT * FROM " + table + " WHERE " + pk.getName() + " = ?", pkValue);
+    }
+
+    public void deleteRow(String table, Object pkValue) {
+        validateTable(table);
+        requireAdmin();
+        ColumnInfo pk = pkColumn(table);
+        if (pk == null) throw new IllegalArgumentException("table has no primary key");
+        int n = jdbc.update("DELETE FROM " + table + " WHERE " + pk.getName() + " = ?", pkValue);
+        if (n == 0) throw new IllegalArgumentException("row not found: " + pk.getName() + "=" + pkValue);
+    }
+
+    public int importCsv(String table, byte[] csvBytes) {
+        validateTable(table);
+        requireAdmin();
+        String csv = new String(csvBytes, java.nio.charset.StandardCharsets.UTF_8);
+        if (csv.startsWith("\uFEFF")) csv = csv.substring(1);
+        String[] lines = csv.split("\\r?\\n");
+        if (lines.length < 2) throw new IllegalArgumentException("CSV empty or no data rows");
+
+        List<String> headers = parseCsvLine(lines[0]);
+        Set<String> validCols = new LinkedHashSet<>();
+        Set<String> pkCols = new LinkedHashSet<>();
+        for (ColumnInfo c : schemaCache.getOrDefault(table, List.of())) {
+            validCols.add(c.getName());
+            if (c.isPrimaryKey()) pkCols.add(c.getName());
+        }
+        List<String> importCols = new ArrayList<>();
+        for (String h : headers) {
+            String col = h.trim();
+            if (!validCols.contains(col)) throw new IllegalArgumentException("unknown column in CSV: " + col);
+            if (pkCols.contains(col)) continue;
+            importCols.add(col);
+        }
+        if (importCols.isEmpty()) throw new IllegalArgumentException("no valid columns to import");
+
+        int imported = 0;
+        for (int i = 1; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.isEmpty()) continue;
+            List<String> values = parseCsvLine(line);
+            if (values.size() < headers.size()) {
+                while (values.size() < headers.size()) values.add("");
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            for (int j = 0; j < headers.size() && j < values.size(); j++) {
+                String col = headers.get(j).trim();
+                if (pkCols.contains(col)) continue;
+                data.put(col, values.get(j).trim());
+            }
+            try {
+                Map<String, Object> insertData = new LinkedHashMap<>();
+                for (String col : importCols) {
+                    insertData.put(col, convertValue(table, col, data.get(col)));
+                }
+                insertRowInternal(table, insertData);
+                imported++;
+            } catch (Exception e) {
+                log.warn("import row {} fail: {}", i + 1, e.getMessage());
+            }
+        }
+        return imported;
+    }
+
+    private List<String> parseCsvLine(String line) {
+        List<String> result = new ArrayList<>();
+        StringBuilder sb = new StringBuilder();
+        boolean inQuotes = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (inQuotes) {
+                if (c == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        sb.append('"');
+                        i++;
+                    } else {
+                        inQuotes = false;
+                    }
+                } else {
+                    sb.append(c);
+                }
+            } else {
+                if (c == '"') {
+                    inQuotes = true;
+                } else if (c == ',') {
+                    result.add(sb.toString());
+                    sb.setLength(0);
+                } else {
+                    sb.append(c);
+                }
+            }
+        }
+        result.add(sb.toString());
+        return result;
+    }
+
+    private Object convertValue(String table, String column, String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        ColumnInfo ci = null;
+        for (ColumnInfo c : schemaCache.getOrDefault(table, List.of())) {
+            if (c.getName().equals(column)) { ci = c; break; }
+        }
+        if (ci == null) return raw;
+        String tn = (ci.getTypeName() || "").toUpperCase();
+        if (tn.contains("INT") || tn.contains("BIGINT") || tn.contains("SMALLINT") || tn.contains("TINYINT")) {
+            try { return Long.parseLong(raw); } catch (Exception e) { try { return Integer.parseInt(raw); } catch (Exception ignore) {} }
+        }
+        if (tn.contains("DECIMAL") || tn.contains("FLOAT") || tn.contains("DOUBLE") || tn.contains("NUMERIC")) {
+            try { return Double.parseDouble(raw); } catch (Exception ignore) {}
+        }
+        if (tn.contains("BOOL") || tn.contains("BIT")) {
+            return "true".equalsIgnoreCase(raw) || "1".equals(raw) || "yes".equalsIgnoreCase(raw);
+        }
+        return raw;
+    }
+
+    private void insertRowInternal(String table, Map<String, Object> data) {
+        List<String> cols = new ArrayList<>(data.keySet());
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("INSERT INTO ").append(table).append(" (");
+        sql.append(String.join(", ", cols)).append(") VALUES (");
+        for (int i = 0; i < cols.size(); i++) {
+            if (i > 0) sql.append(", ");
+            sql.append("?");
+            args.add(data.get(cols.get(i)));
+        }
+        sql.append(")");
+        jdbc.update(sql.toString(), args.toArray());
+    }
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
@@ -284,6 +547,7 @@ public class TableQueryService {
         private int size;
         private boolean nullable;
         private boolean primaryKey;
+        private boolean sensitive;
     }
 
     @Data
