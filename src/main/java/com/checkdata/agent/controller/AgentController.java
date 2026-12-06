@@ -5,6 +5,7 @@ import com.checkdata.agent.auth.service.AuthService;
 import com.checkdata.agent.common.R;
 import com.checkdata.agent.domain.entities.StopResponse;
 import com.checkdata.agent.domain.dto.ChatRequest;
+import com.checkdata.agent.service.ConversationUserIdBridge;
 import com.agentx.ai.core.model.AgentStreamEvent;
 import com.agentx.ai.core.model.RunnableParams;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class AgentController {
 
     private final CheckdataAgent CheckdataAgent;
     private final AuthService authService;
+    private final ConversationUserIdBridge conversationUserIdBridge;
 
     /**
      * 流式问答（包含中断恢复功能）。
@@ -58,7 +60,8 @@ public class AgentController {
                     convId, userId, online,
                     request.fileIds() == null ? 0 : request.fileIds().size(),
                     request.query());
-            return CheckdataAgent.resumeStream(userId, convId, online, request.fileIds(), request.query());
+            return CheckdataAgent.resumeStream(userId, convId, online, request.fileIds(), request.query())
+                    .doFinally(signal -> conversationUserIdBridge.bridge(convId, userIdStr));
         }
 
         // userId 进入 RunnableParams：用于记忆维度，也通过 toolParams 在工具执行前注入。
@@ -72,7 +75,8 @@ public class AgentController {
                 convId, userId, online,
                 request.fileIds() == null ? 0 : request.fileIds().size(),
                 request.query());
-        return CheckdataAgent.streamForResult(request.query(), params, online, request.fileIds());
+        return CheckdataAgent.streamForResult(request.query(), params, online, request.fileIds())
+                .doFinally(signal -> conversationUserIdBridge.bridge(convId, userIdStr));
     }
 
     /**
