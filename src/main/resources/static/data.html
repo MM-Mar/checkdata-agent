@@ -152,36 +152,36 @@
                 </template>
             </div>
         </main>
-    </div>
 
-    <div v-if="showModal" class="da-modal-mask" @click.self="closeModal">
-        <div class="da-modal">
-            <div class="da-modal-header">
-                <h3><i class="fas" :class="modalMode === 'insert' ? 'fa-plus-circle' : 'fa-edit'"></i>
-                    {{ modalMode === 'insert' ? '新增行' : '编辑行' }} · {{ selectedTable.label }}</h3>
-                <button class="da-modal-close" @click="closeModal"><i class="fas fa-times"></i></button>
-            </div>
-            <div class="da-modal-body">
-                <div v-for="c in columns" :key="c.name" class="da-form-row">
-                    <label>
-                        {{ c.name }}
-                        <i v-if="c.primaryKey" class="fas fa-key da-form-pk"></i>
-                        <span v-if="!c.nullable" class="da-form-req">*</span>
-                        <span class="da-form-type">{{ c.typeName }}</span>
-                    </label>
-                    <input v-if="c.primaryKey && modalMode === 'edit'" type="text" :value="formData[c.name]" disabled class="da-input da-input-pk">
-                    <input v-else-if="c.typeName && c.typeName.toUpperCase().includes('TEXT')" type="text"
-                           v-model="formData[c.name]" class="da-input"
-                           :placeholder="c.nullable ? '可空' : '必填'">
-                    <input v-else type="text" v-model="formData[c.name]" class="da-input"
-                           :placeholder="c.nullable ? '可空' : '必填'">
+        <div v-if="showModal" class="da-modal-mask" @click.self="closeModal">
+            <div class="da-modal">
+                <div class="da-modal-header">
+                    <h3><i class="fas" :class="modalMode === 'insert' ? 'fa-plus-circle' : 'fa-edit'"></i>
+                        {{ modalMode === 'insert' ? '新增行' : '编辑行' }} · {{ selectedTable.label }}</h3>
+                    <button class="da-modal-close" @click="closeModal"><i class="fas fa-times"></i></button>
                 </div>
-            </div>
-            <div class="da-modal-footer">
-                <button class="da-btn-ghost" @click="closeModal">取消</button>
-                <button class="da-btn-primary" @click="submitForm" :disabled="modalSubmitting">
-                    <i class="fas fa-check"></i><span>{{ modalSubmitting ? '保存中...' : '保存' }}</span>
-                </button>
+                <div class="da-modal-body">
+                    <div v-for="c in columns" :key="c.name" class="da-form-row">
+                        <label>
+                            {{ c.name }}
+                            <i v-if="c.primaryKey" class="fas fa-key da-form-pk"></i>
+                            <span v-if="!c.nullable" class="da-form-req">*</span>
+                            <span class="da-form-type">{{ c.typeName }}</span>
+                        </label>
+                        <input v-if="c.primaryKey && modalMode === 'edit'" type="text" :value="formData[c.name]" disabled class="da-input da-input-pk">
+                        <input v-else-if="c.typeName && c.typeName.toUpperCase().includes('TEXT')" type="text"
+                               v-model="formData[c.name]" class="da-input"
+                               :placeholder="c.nullable ? '可空' : '必填'">
+                        <input v-else type="text" v-model="formData[c.name]" class="da-input"
+                               :placeholder="c.nullable ? '可空' : '必填'">
+                    </div>
+                </div>
+                <div class="da-modal-footer">
+                    <button class="da-btn-ghost" @click="closeModal">取消</button>
+                    <button class="da-btn-primary" @click="submitForm" :disabled="modalSubmitting">
+                        <i class="fas fa-check"></i><span>{{ modalSubmitting ? '保存中...' : '保存' }}</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
