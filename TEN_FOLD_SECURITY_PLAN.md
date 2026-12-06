@@ -1046,9 +1046,27 @@ feature/phase5-data-permission ──── Phase 5 权限收紧（1 commit，no
 
 | # | 现象 | 根因 |
 |---|------|------|
-| ① | 业务数据表页面无返回按键，点进去回不了聊天页 | data.html 页面顶部没单独做返回按钮；common.js 虽然有导航栏但部分角色（非 admin）看不到完整导航入口 |
-| ①' | 提示无匹配表，看不到数据 | sys_data_table_permission 表初始数据不全，或某角色的 can_query=0；listTables 返回空数组时前端未给出该角色暂无权限的友好提示 |
-| ② | 历史对话不按用户隔离，不同用户公用同一记录 | **双根因**：(a) /session/** 被 Phase 3 守卫为 admin-only，非 admin 调 /session/list 直接 403；(b) Agent 框架写入 checkdata_conversation 时未注入 user_id 字段（SessionService 按 userId 过滤后查询不到任何记录） |
+| ① | 业务数据表页面跳走后回不来，和角色/部门页风格不一致 | 当前是 MPA 多页面跳转架构：index.html / role.html / dept.html / **data.html 各自独立**。data.html 还多了一套 da-data-sidebar 左侧表列表，和其他页面布局风格完全不同，用户感知是进入了另一个系统 |
+| ①' | 无匹配表，看不到数据 | sys_data_table_permission 表初始数据不全 / can_query=0 / 前端空数组无友好提示 |
+| ② | 历史对话不按用户隔离 | **双根因**：(a) /session/** 被 Phase 3 守卫为 admin-only；(b) Agent 框架写 checkdata_conversation 时未注入 user_id |
+
+#### 当前布局对比
+
+`
+index.html（聊天）:  da-header-host + da-sidebar(会话列表) + da-main(聊天区)
+role.html（角色）:   da-header-host + da-role-main（单区，无侧边栏）      ← 干净统一
+dept.html（部门）:   da-header-host + da-dept-main（单区，无侧边栏）      ← 干净统一
+data.html（数据）:   da-header-host + da-data-sidebar(表列表) + da-data-content ← 多了独立 sidebar，风格断裂 ❌
+`
+
+#### 修复方向
+
+| 路线 | 内容 | 改动量 | 体验 |
+|------|------|--------|------|
+| **路线 A（推荐）统一布局** | data.html 去掉 da-data-sidebar，表列表改为页面顶部卡片网格 / 下拉选择器，和 role.html / dept.html 风格对齐 | 中（~300 行 CSS/HTML 调整） | 统一干净 |
+| 路线 B（彻底 SPA 化） | 所有模块合并到 index.html，用 Vue v-if 切换视图 | 巨大（重构全部页面） | 最佳 |
+
+**选择路线 A**：SPA 化是架构大改，路线 A 改动量可控且能解决核心体验问题——让 data.html 看起来和 role/dept 是同一个系统里的页面，不需要返回按钮（顶部导航栏随时切）。
 
 ### 18.2 根因深挖（代码级）
 
@@ -1118,13 +1136,44 @@ StpUtil.getLoginIdAsString() → 注入到 Agent 执行上下文
 
 **具体实现**：新增一个 ConversationUserIdInterceptor（HandlerInterceptor），把 StpUtil.getLoginIdAsString() 写入 request attribute。然后在 Agent 框架的 CheckdataConversation 保存回调里读取这个值，填入 userId 字段。
 
-#### Fix 4：data.html 前端体验补全（~15 行）
+#### Fix 4：data.html 统一布局（~300 行，路线 A）
+
+**核心改动**：去掉 da-data-sidebar 左侧表列表，改为页面顶部卡片网格 / Tab 标签页。
+
+`
+之前 data.html 布局:
+┌─────────────────────────────────┐
+│ da-header-host (导航栏)          │
+├──────────────┬──────────────────┤
+│ da-data-      │ da-data-content  │
+│ sidebar       │ (schema + 表格)  │
+│ (表列表+搜索) │                  │
+└──────────────┴──────────────────┘
+
+之后（统一风格，和 role.html 一致）:
+┌─────────────────────────────────┐
+│ da-header-host (导航栏)          │
+├─────────────────────────────────┤
+│ da-data-main                     │
+│  ┌─ 表选择卡片网格 ─────────────┐│
+│  │ 📋actor  📋film  📋customer  ││  ← 顶部表名卡片点击切换
+│  └───────────────────────────────┘│
+│  ┌─ 查询区 ────────────────────┐│
+│  │ keyword 搜索框 + 查询/导出   ││
+│  └───────────────────────────────┘│
+│  ┌─ Schema 提示 chips ──────────┐│
+│  └───────────────────────────────┘│
+│  ┌─ 数据表格 ──────────────────┐│
+│  └───────────────────────────────┘│
+└─────────────────────────────────┘
+`
 
 | 改动 | 位置 | 内容 |
 |------|------|------|
-| 返回按钮 | data.html header-right | <button onclick=location.href='index.html' class=da-btn-ghost>返回聊天</button> |
-| 空表提示 | data.js loadTables | 如果 tables.value.length === 0，显示当前角色暂无业务数据表访问权限（用 tableFilter + keyword 同时为空判断） |
-| 无权限提示 | data.js loadTables | 后端返回 canExport=False 时在页面上给一个 toast 提示导出权限缺失（首次加载时提示一次即可） |
+| 去掉 sidebar | data.html | 删除 <aside class="da-data-sidebar"> 整块 + da-data-layout 外层 flex 容器 |
+| 表选择卡片网格 | data.html | 新增 <div class="da-table-grid"> 展示表名卡片，点击选中高亮 |
+| 空表提示 | data.js | tables.value.length === 0 → 显示当前角色暂无业务数据表访问权限友好提示 |
+| 关键词搜索移入顶部 | data.html | keyword 搜索框从 sidebar 移入顶部查询区，和 role.html 的搜索风格统一 |
 
 ### 18.4 改动文件清单
 
@@ -1135,9 +1184,11 @@ StpUtil.getLoginIdAsString() → 注入到 Agent 执行上下文
 | sys/service/ConversationLogService.java | list/detail admin 豁免（已有 admin 判断，检查完整性） | 补 5 行 |
 | **新增** uth/ConversationUserIdBridge.java | Agent 执行时从 SaToken 上下文桥接 userId 到 conversation 保存 | ~50 行 |
 | 
-esources/static/data.html | header 追加返回聊天按钮 + data.js 追加空表提示 | +5 |
+esources/static/data.html | 去掉 da-data-sidebar + 改为顶部卡片网格表选择 + 统一 role.html 风格布局 | ~-80/+120 |
 | 
-esources/static/js/data.js | loadTables 空表友好提示 + canExport 首次加载 toast | +15 |
+esources/static/js/data.js | loadTables 空表友好提示 + 表选择卡片点击事件 + keyword 搜索位置调整 | ~+30 |
+| 
+esources/static/css/data.css | 去掉 sidebar 样式 + 新增卡片网格样式 + 响应式调整 | ~-100/+150 |
 | MySQL DDL | 修复 checkdata_conversation 历史数据的 user_id（UPDATE ... JOIN sys_user） | SQL |
 
 ### 18.5 Commit 粒度
@@ -1153,7 +1204,7 @@ feature/phase6-bugfix-session-isolation ──── Phase 6 Bug 修复（2-3 co
   │   文件：新增 ConversationUserIdBridge.java + SessionService.java（写入点）
   │   内容：拦截 Agent conversation 持久化事件 → 从 SaToken 取当前登录用户 → 注入 userId
   │
-  └── commit 3: fix(frontend): data.html 返回按钮 + data.js 空表友好提示
+  └── commit 3: fix(frontend): data.html 统一 role.html 风格布局 - 去掉 da-data-sidebar + 顶部卡片网格表选择 + 空表友好提示
       文件：data.html + js/data.js
       内容：返回聊天按钮 + 当前角色暂无权限空态 + canExport=false 首次 toast
 `
@@ -1162,8 +1213,9 @@ feature/phase6-bugfix-session-isolation ──── Phase 6 Bug 修复（2-3 co
 
 | # | 场景 | 预期 |
 |---|------|------|
-| ① | admin 登录 → data.html → 点返回聊天按钮 | 跳回 index.html ✅ |
-| ② | analyst 登录 → data.html → 左侧表列表 | 正常显示 15 张表 ✅ |
+| ① | admin 登录 → 点导航栏业务数据 → data.html | 布局和 role.html 风格统一（header + main 单区）✅ |
+| ①' | data.html 顶部表卡片网格 | 显示 15 张表，点击高亮选中 ✅ |
+| ② | analyst 登录 → data.html 顶部表卡片 | 正常显示 15 张表 ✅ |
 | ②' | employee 登录 → sys_data_table_permission 全 can_query=0 → data.html | 显示当前角色暂无业务数据表访问权限友好提示 ✅ |
 | ③ | analyst 登录 → 点新对话问一句 → 再点历史记录下拉 | 能看到自己的对话 ✅ |
 | ③' | analyst 登录 → 历史记录里打开别人的 conversationId | 返回 null / 404（不是本人的看不到）✅ |
