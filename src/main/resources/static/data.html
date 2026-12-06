@@ -53,7 +53,7 @@
                              @click="selectTable(t)">
                             <i class="fas fa-table da-card-icon"></i>
                             <div class="da-card-info">
-                                <div class="da-card-name">{{ t.name }}</div>
+                                <div class="da-card-name">{{ t.label || t.name }}</div>
                                 <div class="da-card-meta">{{ t.label }} · {{ t.rows }} 行 · {{ t.columns }} 列</div>
                             </div>
                         </div>
