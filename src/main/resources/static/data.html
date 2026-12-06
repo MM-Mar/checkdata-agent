@@ -1,192 +1,270 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>业务数据表 · Checkdata Agent</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗄️</text></svg>">
-    <link rel="stylesheet" href="css/common.css">
-    <link rel="stylesheet" href="css/data.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script>
-        (function () {
-            var t = localStorage.getItem('da-theme') === 'dark' ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', t);
-        })();
-    </script>
+    <title>业务数据</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="/css/common.css">
+    <link rel="stylesheet" href="/css/data.css">
 </head>
 <body>
-    <div id="da-data-app">
-        <div id="da-header-host"></div>
+<div id="da-data-app">
+    <div id="da-header-host"></div>
 
-        <main class="da-data-main">
-            <div class="da-data-page">
-                <div class="da-page-header">
-                    <h2><i class="fas fa-database"></i> 业务数据表 <span class="da-table-count">{{ tables.length }}</span></h2>
-                    <div class="da-keyword-wrap">
-                        <i class="fas fa-search"></i>
-                        <input v-model="keyword" type="text" placeholder="关键字搜索所有文本列..."
-                               @keyup.enter="goPage(1)" @clear="goPage(1)">
+    <main class="da-dashboard-main">
+        <div class="da-db-header">
+            <div class="da-db-title">
+                <h2><i class="fas fa-chart-column"></i> 业务数据</h2>
+                <span class="da-db-meta" v-if="overview && activeTab==='dashboard'">
+                    <i class="fas fa-clock"></i> 租赁业务运营核心指标
+                </span>
+            </div>
+            <button v-if="activeTab==='dashboard'" class="da-db-refresh" @click="loadOverview" :disabled="loading">
+                <i class="fas fa-sync-alt" :class="{ 'fa-spin': loading }"></i> 刷新
+            </button>
+        </div>
+
+        <div class="da-tabs">
+            <div class="da-tab" :class="{ active: activeTab==='dashboard' }" @click="activeTab='dashboard'">
+                <i class="fas fa-chart-pie"></i> 数据看板
+            </div>
+            <div class="da-tab" :class="{ active: activeTab==='manage' }" @click="activeTab='manage'; loadManage()">
+                <i class="fas fa-table-list"></i> 数据管理
+                <span v-if="isAdmin" class="da-tab-badge">CRUD</span>
+            </div>
+        </div>
+
+        <div v-show="activeTab==='dashboard'">
+            <div v-if="!overview && loading" class="da-db-loading">
+                <i class="fas fa-spinner fa-spin"></i> 加载数据中...
+            </div>
+            <div v-else-if="!overview" class="da-db-error">
+                <i class="fas fa-exclamation-triangle"></i> 数据加载失败，请重试
+            </div>
+            <template v-else>
+                <section class="da-db-metrics">
+                    <div class="da-metric-card" v-for="m in metricCards" :key="m.key">
+                        <div class="da-metric-icon" :style="{ background: m.gradient }">
+                            <i :class="m.icon"></i>
+                        </div>
+                        <div class="da-metric-info">
+                            <div class="da-metric-value">
+                                <template v-if="m.key === 'totalRevenue'">$ {{ formatMoney(overview.metrics.totalRevenue) }}</template>
+                                <template v-else>{{ formatNum(overview.metrics[m.key]) }}</template>
+                            </div>
+                            <div class="da-metric-label">{{ m.label }}</div>
+                        </div>
                     </div>
-                </div>
+                </section>
 
-                <div v-if="tables.length === 0" class="da-empty-state da-empty-tip">
-                    <i class="fas fa-inbox"></i>
-                    <p>当前角色暂无业务数据表访问权限</p>
-                    <span class="da-empty-sub">请联系管理员配置数据权限</span>
-                </div>
-
-                <template v-else>
-                    <div class="da-table-filter">
-                        <i class="fas fa-filter"></i>
-                        <input v-model="tableFilter" type="text" placeholder="过滤表名 / 标签..." class="da-filter-input">
+                <section class="da-db-row">
+                    <div class="da-panel">
+                        <div class="da-panel-title"><i class="fas fa-trophy"></i> 热门影片 TOP 5</div>
+                        <div class="da-panel-body">
+                            <div v-if="overview.topFilms && overview.topFilms.length" class="da-rank-list">
+                                <div v-for="(f, i) in overview.topFilms" :key="f.title" class="da-rank-row">
+                                    <span class="da-rank-num" :class="'rank-'+(i+1)">{{ i+1 }}</span>
+                                    <span class="da-rank-name">{{ f.title }}</span>
+                                    <span class="da-rank-count"><i class="fas fa-play-circle"></i> {{ f.rental_count }}</span>
+                                </div>
+                            </div>
+                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
+                        </div>
                     </div>
+                    <div class="da-panel">
+                        <div class="da-panel-title"><i class="fas fa-crown"></i> 高消费客户 TOP 5</div>
+                        <div class="da-panel-body">
+                            <div v-if="overview.topCustomers && overview.topCustomers.length" class="da-rank-list">
+                                <div v-for="(c, i) in overview.topCustomers" :key="c.first_name + c.last_name" class="da-rank-row">
+                                    <span class="da-rank-num" :class="'rank-'+(i+1)">{{ i+1 }}</span>
+                                    <span class="da-rank-name">{{ c.first_name }} {{ c.last_name }}</span>
+                                    <span class="da-rank-count"><i class="fas fa-coins"></i> $ {{ formatMoney(c.total_spent) }}</span>
+                                </div>
+                            </div>
+                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
+                        </div>
+                    </div>
+                </section>
 
-                    <div class="da-table-grid">
-                        <div v-for="t in filteredTables" :key="t.name"
-                             class="da-table-card"
-                             :class="{ active: selectedTable && selectedTable.name === t.name }"
-                             @click="selectTable(t)">
-                            <i class="fas fa-table da-card-icon"></i>
-                            <div class="da-card-info">
-                                <div class="da-card-name">{{ t.label || t.name }}</div>
-                                <div class="da-card-meta">{{ t.label }} · {{ t.rows }} 行 · {{ t.columns }} 列</div>
+                <section class="da-db-row">
+                    <div class="da-panel da-panel-chart">
+                        <div class="da-panel-title"><i class="fas fa-chart-bar"></i> 近 30 天租赁趋势</div>
+                        <div class="da-panel-body">
+                            <div v-if="overview.trend30d && overview.trend30d.length" class="da-bar-chart">
+                                <div v-for="(d, i) in overview.trend30d" :key="d.day + i" class="da-bar-col">
+                                    <div class="da-bar-stack">
+                                        <div class="da-bar-fill" :style="{ height: barHeight(d.rentals) + '%' }">
+                                            <span class="da-bar-tooltip">{{ d.day }}<br>租赁: {{ d.rentals }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="da-bar-label">{{ formatShortDate(d.day) }}</div>
+                                </div>
+                            </div>
+                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="da-db-row">
+                    <div class="da-panel">
+                        <div class="da-panel-title"><i class="fas fa-film"></i> 影片分级分布</div>
+                        <div class="da-panel-body">
+                            <div v-if="overview.ratingDistribution && overview.ratingDistribution.length" class="da-dist-list">
+                                <div v-for="r in overview.ratingDistribution" :key="r.rating" class="da-dist-row">
+                                    <span class="da-dist-label">{{ r.rating }}</span>
+                                    <div class="da-dist-bar">
+                                        <div class="da-dist-fill" :style="{ width: distWidth(r.cnt) + '%', background: ratingColor(r.rating) }"></div>
+                                    </div>
+                                    <span class="da-dist-val">{{ r.cnt }} 部</span>
+                                </div>
+                            </div>
+                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
+                        </div>
+                    </div>
+                    <div class="da-panel">
+                        <div class="da-panel-title"><i class="fas fa-users"></i> 客户活跃度</div>
+                        <div class="da-panel-body da-active-body">
+                            <div v-if="activeStats" class="da-active-ring">
+                                <svg viewBox="0 0 120 120" class="da-active-svg">
+                                    <circle cx="60" cy="60" r="48" class="da-active-bg"/>
+                                    <circle cx="60" cy="60" r="48" class="da-active-fg"
+                                        :stroke-dasharray="circumference"
+                                        :stroke-dashoffset="ringOffset" />
+                                </svg>
+                                <div class="da-active-center">
+                                    <span class="da-active-pct">{{ activeStats.ratio }}%</span>
+                                    <span class="da-active-txt">活跃率</span>
+                                </div>
+                            </div>
+                            <div class="da-active-detail" v-if="activeStats">
+                                <div class="da-active-item">
+                                    <span class="da-active-dot on"></span><span>活跃</span>
+                                    <span class="da-active-num">{{ activeStats.active }}</span>
+                                </div>
+                                <div class="da-active-item">
+                                    <span class="da-active-dot off"></span><span>停用</span>
+                                    <span class="da-active-num">{{ activeStats.inactive }}</span>
+                                </div>
                             </div>
                         </div>
-                        <div v-if="filteredTables.length === 0" class="da-grid-empty">
-                            <i class="fas fa-search"></i> 无匹配表
+                    </div>
+                </section>
+            </template>
+        </div>
+
+        <div v-show="activeTab==='manage'" class="da-manage">
+            <div class="da-manage-sidebar">
+                <div class="da-manage-side-title"><i class="fas fa-database"></i> 业务数据表</div>
+                <div v-for="t in tables" :key="t.name" class="da-manage-table-item"
+                    :class="{ active: selectedTable===t.name }" @click="selectTable(t.name)">
+                    <i class="fas fa-table"></i>
+                    <div class="da-manage-table-info">
+                        <div class="da-manage-table-label">{{ t.label }}</div>
+                        <div class="da-manage-table-sub">{{ t.rows }} 条 · {{ t.columns }} 列</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="da-manage-content">
+                <template v-if="selectedTable">
+                    <div class="da-manage-toolbar">
+                        <div class="da-manage-toolbar-left">
+                            <span class="da-manage-toolbar-title">{{ currentTableLabel }}</span>
+                            <span class="da-manage-toolbar-total" v-if="total">共 {{ total }} 条</span>
+                        </div>
+                        <div class="da-manage-toolbar-right">
+                            <input v-model="manageKeyword" class="da-manage-search" placeholder="搜索关键字..."
+                                @keyup.enter="managePage=1; loadRows()" />
+                            <button v-if="isAdmin" class="da-btn da-btn-primary" @click="openEdit(null)">
+                                <i class="fas fa-plus"></i> 新增
+                            </button>
+                            <button class="da-btn da-btn-outline" @click="exportCsv">
+                                <i class="fas fa-download"></i> 导出
+                            </button>
                         </div>
                     </div>
 
-                    <template v-if="selectedTable">
-                        <div class="da-content-actions">
-                            <button class="da-btn-primary" @click="goPage(1)" :disabled="loading">
-                                <i class="fas fa-search"></i><span>查询</span>
-                            </button>
-                            <button v-if="canExportSelected" class="da-btn-ghost" @click="exportCsv" :disabled="loading">
-                                <i class="fas fa-file-export"></i><span>导出 CSV</span>
-                            </button>
-                            <button v-if="isAdminUser" class="da-btn-success" @click="openInsertModal" :disabled="loading">
-                                <i class="fas fa-plus"></i><span>新增行</span>
-                            </button>
-                            <button v-if="isAdminUser" class="da-btn-ghost" @click="triggerImportCsv" :disabled="loading">
-                                <i class="fas fa-file-import"></i><span>导入 CSV</span>
-                            </button>
-                            <span class="da-content-meta">
-                                <span>{{ selectedTable.label }}</span>
-                                <span class="da-dot">·</span>
-                                <span>共 {{ total }} 行</span>
-                                <span class="da-dot">·</span>
-                                <span>{{ columns.length }} 列</span>
-                            </span>
-                        </div>
+                    <div class="da-manage-table-wrap">
+                        <table class="da-manage-table" v-if="rows.length">
+                            <thead>
+                                <tr>
+                                    <th v-for="col in columns" :key="col.name" :class="{ sensitive: col.sensitive }">
+                                        {{ col.label || col.name }}
+                                        <i v-if="col.sensitive" class="fas fa-shield-halved da-col-lock"></i>
+                                    </th>
+                                    <th v-if="isAdmin" class="da-manage-th-action">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="(row, ri) in rows" :key="ri">
+                                    <td v-for="col in columns" :key="col.name + ri">
+                                        <template v-if="col.primaryKey">
+                                            <span class="da-pk">{{ row[col.name] }}</span>
+                                    <td v-for="col in columns" :key="col.name + ri" :class="{ 'da-td-money': col.label && col.label.includes('金额') }">
+                                        <template v-else-if="typeof row[col.name] === 'boolean'">
+                                            <span v-if="row[col.name]" class="da-badge da-badge-on">{{ (col.label && col.label.includes('活跃')) ? '活跃' : '是' }}</span>
+                                            <span v-else class="da-badge da-badge-off">{{ (col.label && col.label.includes('活跃')) ? '不活跃' : '否' }}</span>
+                                        </template>
+                                        <template v-else-if="col.sensitive && !isAdmin">
+                                            {{ maskVal(row[col.name]) }}
+                                        </template>
+                                        <template v-else-if="row[col.name] && typeof row[col.name] === 'string' && row[col.name].match(/^\d{4}-\d{2}-\d{2}T/)">{{ row[col.name].replace('T', ' ').slice(0, 16) }}</template>
+                                        <template v-else>{{ row[col.name] }}</template>
+                                    </td>
+                                    <td v-if="isAdmin" class="da-manage-td-action">
+                                        <button class="da-action-btn da-action-edit" @click="openEdit(row)"><i class="fas fa-pen"></i></button>
+                                        <button class="da-action-btn da-action-del" @click="confirmDelete(row)"><i class="fas fa-trash"></i></button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div v-else class="da-manage-empty"><i class="fas fa-database"></i><p>暂无数据</p></div>
+                    </div>
 
-                        <div class="da-schema-hint">
-                            <span v-for="c in columns" :key="c.name" class="da-col-chip"
-                                  :class="{ pk: c.primaryKey }" :title="c.name + ' : ' + c.typeName + (c.nullable ? ' (NULL)' : ' NOT NULL')">
-                                <i v-if="c.primaryKey" class="fas fa-key"></i>{{ c.label || c.name }}
-                            </span>
-                        </div>
-
-                        <div class="da-table-wrap">
-                            <table class="da-data-table">
-                                <thead>
-                                    <tr>
-                                        <th v-for="c in columns" :key="c.name"
-                                            :title="c.typeName + (c.nullable ? ' (NULL)' : ' NOT NULL')"
-                                            :class="{ pk: c.primaryKey }">
-                                            <i v-if="c.primaryKey" class="fas fa-key da-pk-icon"></i>{{ c.label || c.name }}
-                                        </th>
-                                        <th v-if="isAdminUser" class="da-op-col">操作</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-if="loading">
-                                        <td :colspan="columns.length + (isAdminUser ? 1 : 0)" class="da-table-empty">
-                                            <i class="fas fa-spinner fa-spin"></i> 加载中...
-                                        </td>
-                                    </tr>
-                                    <tr v-else-if="rows.length === 0">
-                                        <td :colspan="columns.length + (isAdminUser ? 1 : 0)" class="da-table-empty">
-                                            {{ keyword ? '无匹配数据' : '暂无数据' }}
-                                        </td>
-                                    </tr>
-                                    <tr v-else v-for="(row, idx) in rows" :key="idx">
-                                        <td v-for="c in columns" :key="c.name"
-                                            :class="{ pk: c.primaryKey, 'da-cell-null': row[c.name] === null }">
-                                            {{ formatCell(row[c.name]) }}
-                                        </td>
-                                        <td v-if="isAdminUser" class="da-op-col">
-                                            <button class="da-op-btn edit" @click="openEditModal(row)" title="编辑">
-                                                <i class="fas fa-edit"></i>
-                                            </button>
-                                            <button class="da-op-btn del" @click="confirmDelete(row)" title="删除">
-                                                <i class="fas fa-trash"></i>
-                                            </button>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <div class="da-data-pagination">
-                            <button :disabled="page <= 1 || loading" @click="goPage(page - 1)">
-                                <i class="fas fa-chevron-left"></i>
-                            </button>
-                            <span class="da-page-info">第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 条</span>
-                            <button :disabled="page >= totalPages || loading" @click="goPage(page + 1)">
-                                <i class="fas fa-chevron-right"></i>
-                            </button>
-                            <select v-model.number="size" @change="goPage(1)">
-                                <option :value="10">10 / 页</option>
-                                <option :value="20">20 / 页</option>
-                                <option :value="50">50 / 页</option>
-                                <option :value="100">100 / 页</option>
-                            </select>
-                        </div>
-                    </template>
+                    <div class="da-manage-pager" v-if="total > pageSize">
+                        <button class="da-page-btn" :disabled="managePage<=1" @click="goPage(managePage-1)"><i class="fas fa-chevron-left"></i></button>
+                        <template v-for="p in pageNumbers" :key="p">
+                            <span v-if="p==='...'" class="da-page-ellipsis">...</span>
+                            <button v-else class="da-page-btn" :class="{ active: p===managePage }" @click="goPage(p)">{{ p }}</button>
+                        </template>
+                        <button class="da-page-btn" :disabled="managePage>=totalPages" @click="goPage(managePage+1)"><i class="fas fa-chevron-right"></i></button>
+                        <span class="da-page-info">第 {{ managePage }} / {{ totalPages }} 页</span>
+                    </div>
                 </template>
+                <div v-else class="da-manage-empty"><i class="fas fa-table-list"></i><p>请选择左侧数据表</p></div>
             </div>
-        </main>
+        </div>
 
-        <div v-if="showModal" class="da-modal-mask" @click.self="closeModal">
+        <div v-if="showModal" class="da-modal-mask" @click.self="showModal=false">
             <div class="da-modal">
                 <div class="da-modal-header">
-                    <h3><i class="fas" :class="modalMode === 'insert' ? 'fa-plus-circle' : 'fa-edit'"></i>
-                        {{ modalMode === 'insert' ? '新增行' : '编辑行' }} · {{ selectedTable.label }}</h3>
-                    <button class="da-modal-close" @click="closeModal"><i class="fas fa-times"></i></button>
+                    <h3>{{ editingPk ? '编辑' : '新增' }} · {{ currentTableLabel }}</h3>
+                    <button class="da-modal-close" @click="showModal=false"><i class="fas fa-xmark"></i></button>
                 </div>
                 <div class="da-modal-body">
-                    <div v-for="c in columns" :key="c.name" class="da-form-row">
-                        <label>
-                            {{ c.label || c.name }}
-                            <i v-if="c.primaryKey" class="fas fa-key da-form-pk"></i>
-                            <span v-if="!c.nullable" class="da-form-req">*</span>
-                            <span class="da-form-type">{{ c.typeName }}</span>
-                        </label>
-                        <input v-if="c.primaryKey && modalMode === 'edit'" type="text" :value="formData[c.name]" disabled class="da-input da-input-pk">
-                        <input v-else-if="c.typeName && c.typeName.toUpperCase().includes('TEXT')" type="text"
-                               v-model="formData[c.name]" class="da-input"
-                               :placeholder="c.nullable ? '可空' : '必填'">
-                        <input v-else type="text" v-model="formData[c.name]" class="da-input"
-                               :placeholder="c.nullable ? '可空' : '必填'">
+                    <div class="da-form-row" v-for="col in editableColumns" :key="col.name">
+                        <label class="da-form-label">{{ col.label || col.name }}<span v-if="col.sensitive" class="da-form-lock"><i class="fas fa-shield-halved"></i></span></label>
+                        <input v-if="!col.primaryKey" v-model="formData[col.name]" class="da-form-input"
+                            :placeholder="'请输入' + (col.label || col.name)"
+                            :type="col.typeName.startsWith('INT') || col.typeName.startsWith('DECIMAL') ? 'number' : 'text'" />
+                        <span v-else class="da-form-pk">{{ editingPk ? formData[col.name] : '自动生成' }}</span>
                     </div>
                 </div>
                 <div class="da-modal-footer">
-                    <button class="da-btn-ghost" @click="closeModal">取消</button>
-                    <button class="da-btn-primary" @click="submitForm" :disabled="modalSubmitting">
-                        <i class="fas fa-check"></i><span>{{ modalSubmitting ? '保存中...' : '保存' }}</span>
+                    <button class="da-btn da-btn-outline" @click="showModal=false">取消</button>
+                    <button class="da-btn da-btn-primary" :disabled="saving" @click="saveRow">
+                        <i class="fas fa-check" v-if="!saving"></i><i class="fas fa-spinner fa-spin" v-else></i>
+                        {{ saving ? '保存中...' : '保存' }}
                     </button>
                 </div>
             </div>
         </div>
-    </div>
+    </main>
+</div>
 
-    <script src="js/common.js"></script>
-    <script src="js/data.js"></script>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/data.js"></script>
 </body>
 </html>

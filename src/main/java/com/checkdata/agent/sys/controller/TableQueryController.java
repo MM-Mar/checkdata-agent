@@ -145,6 +145,10 @@ public class TableQueryController {
         return s;
     }
 
+    @GetMapping("/overview")
+    public R<Map<String, Object>> overview() {
+        return R.ok(tableQueryService.getOverview());
+    }
     @PostMapping("/{table}/import-csv")
     public R<Map<String, Object>> importCsv(
             @PathVariable String table,

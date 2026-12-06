@@ -1,294 +1,261 @@
-const { createApp, ref, computed, onMounted } = Vue;
+﻿const { createApp, ref, computed, onMounted, watch } = Vue;
 
 createApp({
     setup() {
+        const activeTab = ref('dashboard');
         const loading = ref(false);
+        const overview = ref(null);
+        const isAdmin = ref(false);
+
+        const circumference = 2 * Math.PI * 48;
+        const activeStats = computed(() => {
+            if (!overview.value || !overview.value.activeRatio) return null;
+            const items = overview.value.activeRatio;
+            let active = 0, inactive = 0;
+            items.forEach(r => {
+                if (r.active === true || r.active === 'true') active = Number(r.cnt);
+                else inactive = Number(r.cnt);
+            });
+            const total = active + inactive;
+            return {
+                active, inactive, total,
+                ratio: total > 0 ? Math.round(active / total * 100) : 0
+            };
+        });
+        const ringOffset = computed(() => {
+            if (!activeStats.value) return circumference;
+            return circumference * (1 - activeStats.value.ratio / 100);
+        });
+
+        const metricCards = [
+            { key: 'customers', label: '客户', icon: 'fas fa-users', gradient: 'linear-gradient(135deg,#667eea,#764ba2)' },
+            { key: 'films', label: '影片', icon: 'fas fa-film', gradient: 'linear-gradient(135deg,#f093fb,#f5576c)' },
+            { key: 'inventory', label: '库存', icon: 'fas fa-boxes-stacked', gradient: 'linear-gradient(135deg,#4facfe,#00f2fe)' },
+            { key: 'totalRevenue', label: '总营收', icon: 'fas fa-dollar-sign', gradient: 'linear-gradient(135deg,#43e97b,#38f9d7)' },
+            { key: 'rentals', label: '租赁次数', icon: 'fas fa-shopping-cart', gradient: 'linear-gradient(135deg,#fa709a,#fee140)' },
+            { key: 'activeRentals', label: '在租中', icon: 'fas fa-clock', gradient: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
+        ];
+
+        const formatMoney = (v) => v == null ? '0.00' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const formatNum = (v) => v == null ? '0' : Number(v).toLocaleString();
+        const formatShortDate = (d) => d ? String(d).slice(5) : '';
+        const barHeight = (v) => {
+            if (!v || !trendMax.value) return 2;
+            return Math.max(2, (Number(v) / trendMax.value) * 100);
+        };
+        const trendMax = computed(() => {
+            if (!overview.value || !overview.value.trend30d) return 1;
+            let max = 1;
+            overview.value.trend30d.forEach(d => { const v = Number(d.rentals); if (v > max) max = v; });
+            return max;
+        });
+        const ratingMax = computed(() => {
+            if (!overview.value || !overview.value.ratingDistribution) return 1;
+            let max = 1;
+            overview.value.ratingDistribution.forEach(r => { const v = Number(r.cnt); if (v > max) max = v; });
+            return max;
+        });
+        const distWidth = (v) => v ? Math.max(5, (Number(v) / ratingMax.value) * 100) : 5;
+        const ratingColor = (r) => ({ 'G':'#43e97b','PG':'#4facfe','PG-13':'#fa709a','R':'#f5576c','NC-17':'#764ba2' }[r] || '#667eea');
+
+        const loadOverview = async () => {
+            loading.value = true;
+            try {
+                const r = await DA.apiGet('/data/overview');
+                if (r && r.code === 200) overview.value = r.data;
+            } catch (e) { console.error('overview fail', e); }
+            finally { loading.value = false; }
+        };
+
+        // ===== MANAGE =====
         const tables = ref([]);
+        const selectedTable = ref('');
         const columns = ref([]);
         const rows = ref([]);
-        const selectedTable = ref(null);
-        const keyword = ref('');
-        const page = ref(1);
-        const size = ref(20);
         const total = ref(0);
-        const tableFilter = ref('');
-        const isAdminUser = ref(false);
+        const managePage = ref(1);
+        const pageSize = 15;
+        const manageKeyword = ref('');
+        const loadingRows = ref(false);
 
-        const showModal = ref(false);
-        const modalMode = ref('insert');
-        const formData = ref({});
-        const modalSubmitting = ref(false);
+        const currentTableInfo = computed(() => tables.value.find(t => t.name === selectedTable.value));
+        const currentTableLabel = computed(() => currentTableInfo.value ? currentTableInfo.value.label : '');
+        const editableColumns = computed(() => columns.value.filter(c => !c.primaryKey && c.name !== 'last_update' && c.name !== 'create_date'));
+        const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)));
 
-        const filteredTables = computed(() => {
-            const q = tableFilter.value.toLowerCase().trim();
-            if (!q) return tables.value;
-            return tables.value.filter(t =>
-                t.name.toLowerCase().includes(q) ||
-                t.label.toLowerCase().includes(q)
-            );
+        const pageNumbers = computed(() => {
+            const pages = [];
+            const tp = totalPages.value, cp = managePage.value;
+            if (tp <= 7) { for (let i = 1; i <= tp; i++) pages.push(i); return pages; }
+            pages.push(1);
+            if (cp > 3) pages.push('...');
+            for (let i = Math.max(2, cp - 1); i <= Math.min(tp - 1, cp + 1); i++) pages.push(i);
+            if (cp < tp - 2) pages.push('...');
+            pages.push(tp);
+            return pages;
         });
 
-        const totalPages = computed(() => {
-            if (!total.value) return 1;
-            return Math.max(1, Math.ceil(total.value / size.value));
-        });
-
-        const headers = () => {
-            const h = { 'satoken': DA.getToken(), 'Content-Type': 'application/json' };
-            return h;
-        };
-
-        const apiGet = async (url) => {
-            const resp = await fetch(url, { headers: headers() });
-            if (resp.status === 401 || resp.status === 403) {
-                if (resp.status === 401) DA.logout();
-                throw new Error('无权访问');
-            }
-            const json = await resp.json().catch(() => ({}));
-            if (json.code && json.code !== 200) throw new Error(json.msg || '请求失败');
-            return json.data;
-        };
-
-        const apiWrite = async (method, url, body) => {
-            const h = { 'satoken': DA.getToken(), 'Content-Type': 'application/json' };
-            const resp = await fetch(url, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
-            if (resp.status === 401 || resp.status === 403) {
-                if (resp.status === 401) DA.logout();
-                throw new Error('无权访问');
-            }
-            const json = await resp.json().catch(() => ({}));
-            if (json.code && json.code !== 200) throw new Error(json.msg || '操作失败');
-            return json.data;
+        const loadManage = async () => {
+            if (!tables.value.length) await loadTables();
         };
 
         const loadTables = async () => {
             try {
-                tables.value = await apiGet('/data/tables');
-            } catch (e) {
-                DA.showToast(e.message, 'error');
-            }
+                const r = await DA.apiGet('/data/tables');
+                if (r && r.code === 200) {
+                    tables.value = r.data;
+                    if (!selectedTable.value && tables.value.length) {
+                        selectedTable.value = tables.value[0].name;
+                        await loadSchema();
+                        await loadRows();
+                    }
+                }
+            } catch (e) { console.error('tables fail', e); }
         };
 
-        const selectTable = async (t) => {
-            selectedTable.value = t;
-            page.value = 1;
-            keyword.value = '';
+        const selectTable = async (name) => {
+            if (selectedTable.value === name) return;
+            selectedTable.value = name;
+            managePage.value = 1;
+            manageKeyword.value = '';
+            await loadSchema();
             await loadRows();
+        };
+
+        const loadSchema = async () => {
+            try {
+                const r = await DA.apiGet(`/data/${selectedTable.value}/schema`);
+                if (r && r.code === 200) columns.value = r.data;
+            } catch (e) { console.error('schema fail', e); }
         };
 
         const loadRows = async () => {
             if (!selectedTable.value) return;
-            loading.value = true;
+            loadingRows.value = true;
             try {
-                const data = await apiGet(
-                    `/data/${selectedTable.value.name}/rows?page=${page.value}&size=${size.value}`
-                    + (keyword.value ? `&keyword=${encodeURIComponent(keyword.value)}` : '')
-                );
-                columns.value = data.columns || [];
-                rows.value = data.rows || [];
-                total.value = data.total || 0;
-            } catch (e) {
-                DA.showToast(e.message, 'error');
-            } finally {
-                loading.value = false;
-            }
-        };
-
-        const goPage = async (p) => {
-            page.value = p;
-            await loadRows();
-        };
-
-        const canExportSelected = computed(() => {
-            return !!(selectedTable.value && selectedTable.value.canExport);
-        });
-
-        const exportCsv = async () => {
-            if (!selectedTable.value) return;
-            if (!canExportSelected.value) {
-                DA.showToast('当前角色无导出权限', 'error');
-                return;
-            }
-            loading.value = true;
-            try {
-                const h = {};
-                const tk = DA.getToken();
-                if (tk) h['satoken'] = tk;
-                const resp = await fetch(`/data/${selectedTable.value.name}/export`, { headers: h });
-                if (!resp.ok) throw new Error('导出失败');
-                const blob = await resp.blob();
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = selectedTable.value.name + '.csv';
-                a.click();
-                URL.revokeObjectURL(url);
-            } catch (e) {
-                DA.showToast(e.message, 'error');
-            } finally {
-                loading.value = false;
-            }
-        };
-
-        const formatCell = (v) => {
-            if (v === null || v === undefined) return 'NULL';
-            if (typeof v === 'string' && v.length > 80) return v.substring(0, 77) + '...';
-            return v;
-        };
-
-        const findPkColumn = () => columns.value.find(c => c.primaryKey);
-
-        const openInsertModal = () => {
-            modalMode.value = 'insert';
-            const fd = {};
-            for (const c of columns.value) {
-                if (c.primaryKey) continue;
-                fd[c.name] = '';
-            }
-            formData.value = fd;
-            showModal.value = true;
-        };
-
-        const openEditModal = (row) => {
-            modalMode.value = 'edit';
-            const fd = {};
-            for (const c of columns.value) {
-                fd[c.name] = row[c.name] === null ? '' : String(row[c.name]);
-            }
-            formData.value = fd;
-            showModal.value = true;
-        };
-
-        const closeModal = () => {
-            showModal.value = false;
-            formData.value = {};
-        };
-
-        const normalizeFormData = () => {
-            const out = {};
-            for (const c of columns.value) {
-                const raw = formData.value[c.name];
-                if (raw === '' || raw === null || raw === undefined) {
-                    if (!c.nullable) {
-                        if (c.primaryKey && modalMode.value === 'insert') continue;
-                        DA.showToast(`${c.name} 不能为空`, 'error');
-                        return null;
-                    }
-                    out[c.name] = null;
-                    continue;
+                const params = new URLSearchParams({ page: managePage.value, size: pageSize });
+                if (manageKeyword.value.trim()) params.set('keyword', manageKeyword.value.trim());
+                const r = await DA.apiGet(`/data/${selectedTable.value}/rows?${params}`);
+                if (r && r.code === 200) {
+                    rows.value = r.data.rows || [];
+                    total.value = r.data.total || 0;
+                    if (r.data.columns) columns.value = r.data.columns;
                 }
-                let v = raw;
-                const tn = (c.typeName || '').toUpperCase();
-                if (tn.includes('INT') || tn.includes('BIGINT') || tn.includes('SMALLINT') || tn.includes('TINYINT')) {
-                    const n = Number(raw);
-                    if (Number.isNaN(n)) { DA.showToast(`${c.name} 需要数字`, 'error'); return null; }
-                    v = n;
-                } else if (tn.includes('DECIMAL') || tn.includes('FLOAT') || tn.includes('DOUBLE') || tn.includes('NUMERIC')) {
-                    const n = Number(raw);
-                    if (Number.isNaN(n)) { DA.showToast(`${c.name} 需要数字`, 'error'); return null; }
-                    v = n;
-                } else if (tn.includes('BOOL') || tn.includes('BIT')) {
-                    v = raw === 'true' || raw === '1' || raw === 'yes';
-                }
-                out[c.name] = v;
-            }
-            return out;
+            } catch (e) { console.error('rows fail', e); }
+            finally { loadingRows.value = false; }
         };
 
-        const submitForm = async () => {
-            const data = normalizeFormData();
-            if (!data) return;
-            modalSubmitting.value = true;
-            try {
-                if (modalMode.value === 'insert') {
-                    await apiWrite('POST', `/data/${selectedTable.value.name}/rows`, data);
-                    DA.showToast('新增成功', 'success');
+        const goPage = async (p) => { managePage.value = p; await loadRows(); };
+
+        const maskVal = (v) => {
+            if (!v || typeof v !== 'string') return v;
+            const at = v.indexOf('@');
+            if (at > 0) return v[0] + '***' + v.substring(at);
+            return String(v)[0] + '***';
+        };
+
+        // ===== CRUD MODAL =====
+        const showModal = ref(false);
+        const editingPk = ref(null);
+        const formData = ref({});
+        const saving = ref(false);
+
+        const openEdit = (row) => {
+            editingPk.value = null;
+            const d = {};
+            columns.value.forEach(c => {
+                if (row) {
+                    if (c.primaryKey) editingPk.value = row[c.name];
+                    let v = row[c.name];
+                    if (c.typeName === 'BOOLEAN' || c.typeName === 'TINYINT') v = v === true || v === 1 ? 'true' : 'false';
+                    else v = v == null ? '' : String(v);
+                    d[c.name] = v;
                 } else {
-                    const pkCol = findPkColumn();
-                    const pkVal = pkCol ? data[pkCol.name] : null;
-                    const updatePayload = { ...data };
-                    if (pkCol) delete updatePayload[pkCol.name];
-                    await apiWrite('PUT', `/data/${selectedTable.value.name}/rows/${encodeURIComponent(pkVal)}`, updatePayload);
-                    DA.showToast('更新成功', 'success');
+                    d[c.name] = '';
                 }
-                closeModal();
-                await loadRows();
-            } catch (e) {
-                DA.showToast(e.message, 'error');
-            } finally {
-                modalSubmitting.value = false;
-            }
+            });
+            formData.value = d;
+            showModal.value = true;
         };
 
         const confirmDelete = (row) => {
-            const pkCol = findPkColumn();
-            const pkVal = pkCol ? row[pkCol.name] : null;
-            if (!confirm(`确定要删除 ${selectedTable.value.name} 中 ${pkCol.name}=${pkVal} 的行吗？此操作不可撤销。`)) return;
-            loading.value = true;
-            apiWrite('DELETE', `/data/${selectedTable.value.name}/rows/${encodeURIComponent(pkVal)}`)
-                .then(() => {
-                    DA.showToast('删除成功', 'success');
-                    loadRows();
-                })
-                .catch(e => DA.showToast(e.message, 'error'))
-                .finally(() => { loading.value = false; });
-        };
-
-        const triggerImportCsv = () => {
-            const input = document.createElement('input');
-            input.type = 'file';
-            input.accept = '.csv';
-            input.onchange = (e) => handleImportCsv(e.target.files[0]);
-            input.click();
-        };
-
-        const handleImportCsv = async (file) => {
-            if (!file) return;
-            if (!confirm(`确定要导入 ${file.name} 到 ${selectedTable.value.name} 吗？CSV 首行需为列名，主键列将被跳过。`)) return;
-            loading.value = true;
-            try {
-                const h = {};
-                const tk = DA.getToken();
-                if (tk) h['satoken'] = tk;
-                const fd = new FormData();
-                fd.append('file', file);
-                const resp = await fetch(`/data/${selectedTable.value.name}/import-csv`, {
-                    method: 'POST', headers: h, body: fd
-                });
-                const json = await resp.json().catch(() => ({}));
-                if (resp.ok && json.code === 200) {
-                    DA.showToast(`导入成功，共 ${json.data.imported} 行`, 'success');
+            const pkCol = columns.value.find(c => c.primaryKey);
+            if (!pkCol) return;
+            const pkVal = row[pkCol.name];
+            DA.confirm(`确定删除这条 ${currentTableLabel.value} 数据吗？`, async () => {
+                try {
+                    await DA.apiDelete(`/data/${selectedTable.value}/rows/${pkVal}`);
+                    DA.toast('删除成功', 'success');
                     await loadRows();
+                } catch (e) { DA.toast(e.message || '删除失败', 'error'); }
+            });
+        };
+
+        const saveRow = async () => {
+            saving.value = true;
+            try {
+                const pkCol = columns.value.find(c => c.primaryKey);
+                const payload = {};
+                Object.keys(formData.value).forEach(k => {
+                    if (formData.value[k] === '' || formData.value[k] == null) return;
+                    const col = columns.value.find(c => c.name === k);
+                    let v = formData.value[k];
+                    if (col) {
+                        if (col.typeName === 'BOOLEAN') v = v === 'true' || v === true;
+                        else if (col.typeName && col.typeName.includes('INT') || col.typeName === 'DECIMAL' || col.typeName === 'FLOAT') v = Number(v);
+                    }
+                    payload[k] = v;
+                });
+
+                if (editingPk.value != null) {
+                    const pkV = editingPk.value;
+                    delete payload[pkCol.name];
+                    await DA.apiPut(`/data/${selectedTable.value}/rows/${pkV}`, payload);
+                    DA.toast('更新成功', 'success');
                 } else {
-                    DA.showToast(json.msg || '导入失败', 'error');
+                    await DA.apiPost(`/data/${selectedTable.value}/rows`, payload);
+                    DA.toast('新增成功', 'success');
                 }
+                showModal.value = false;
+                await loadRows();
             } catch (e) {
-                DA.showToast(e.message, 'error');
+                DA.toast(e.message || '保存失败', 'error');
             } finally {
-                loading.value = false;
+                saving.value = false;
             }
         };
 
+        const exportCsv = async () => {
+            const url = `/data/${selectedTable.value}/export`;
+            window.location.href = url;
+        };
+
+        // ===== INIT =====
         onMounted(async () => {
             const user = await DA.requireAuth();
             if (!user) return;
-            isAdminUser.value = DA.isAdmin(user);
             const headerHost = document.getElementById('da-header-host');
             if (headerHost) {
                 headerHost.innerHTML = DA.renderHeader({ active: 'data', user: user });
                 DA.bindHeaderEvents();
             }
-            await loadTables();
+            isAdmin.value = DA.isAdmin(user);
+            await loadOverview();
         });
 
         return {
-            loading, tables, columns, rows, selectedTable,
-            keyword, page, size, total, tableFilter, isAdminUser,
-            filteredTables, totalPages, canExportSelected,
-            showModal, modalMode, formData, modalSubmitting,
-            selectTable, goPage, exportCsv, formatCell,
-            openInsertModal, openEditModal, closeModal, submitForm, confirmDelete,
-            triggerImportCsv, handleImportCsv
+            activeTab, loading, overview, isAdmin,
+            metricCards, formatMoney, formatNum, formatShortDate,
+            barHeight, trendMax, distWidth, ratingMax, ratingColor,
+            circumference, activeStats, ringOffset,
+            loadOverview, refreshAll: loadOverview,
+            tables, selectedTable, columns, rows, total, managePage, pageSize,
+            manageKeyword, loadingRows, currentTableInfo, currentTableLabel,
+            editableColumns, totalPages, pageNumbers,
+            loadManage, selectTable, loadSchema, loadRows, goPage, maskVal,
+            showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv
         };
     }
 }).mount('#da-data-app');
+
+

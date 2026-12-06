@@ -110,12 +110,14 @@ public class TableQueryService {
                     Map.entry("payment_id", "支付编号"), Map.entry("customer_id", "客户编号"),
                     Map.entry("staff_id", "员工编号"), Map.entry("rental_id", "租赁编号"),
                     Map.entry("amount", "金额"), Map.entry("payment_date", "支付时间"),
+                    Map.entry("user_id", "操作人"), Map.entry("dept_id", "所属部门"),
                     Map.entry("last_update", "更新时间")
             )),
             Map.entry("rental", Map.ofEntries(
                     Map.entry("rental_id", "租赁编号"), Map.entry("rental_date", "租赁时间"),
                     Map.entry("inventory_id", "库存编号"), Map.entry("customer_id", "客户编号"),
                     Map.entry("return_date", "归还时间"), Map.entry("staff_id", "员工编号"),
+                    Map.entry("user_id", "操作人"), Map.entry("dept_id", "所属部门"),
                     Map.entry("last_update", "更新时间")
             )),
             Map.entry("store", Map.ofEntries(
@@ -134,9 +136,7 @@ public class TableQueryService {
     private static final Map<String, Set<String>> SENSITIVE_COLUMNS = Map.ofEntries(
             Map.entry("customer", Set.of("email")),
             Map.entry("address", Set.of("phone")),
-            Map.entry("staff", Set.of("email", "password")),
-            Map.entry("payment", Set.of("amount")),
-            Map.entry("film", Set.of("replacement_cost"))
+            Map.entry("staff", Set.of("email", "password"))
     );
 
     private final JdbcTemplate jdbc;
@@ -327,7 +327,7 @@ public class TableQueryService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("table", table);
         result.put("columns", cols);
-        result.put("rows", maskRowsIfNeeded(table, rows));
+        result.put("rows", formatRows(maskRowsIfNeeded(table, rows)));
         result.put("total", total);
         result.put("page", page);
         result.put("size", size);
@@ -639,4 +639,101 @@ public class TableQueryService {
         private boolean canQuery;
         private boolean canExport;
     }
+
+
+    private List<Map<String, Object>> formatRows(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) return rows;
+        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> e : row.entrySet()) {
+                Object val = e.getValue();
+                if (val instanceof java.time.LocalDateTime) {
+                    val = ((java.time.LocalDateTime) val).format(fmt);
+                } else if (val instanceof java.time.LocalDate) {
+                    val = val.toString();
+                } else if (val instanceof java.sql.Timestamp) {
+                    val = ((java.sql.Timestamp) val).toLocalDateTime().format(fmt);
+                } else if (val instanceof java.sql.Date) {
+                    val = val.toString();
+                } else if (val instanceof Boolean) {
+                    val = (Boolean) val ? "true" : "false";
+                }
+                r.put(e.getKey(), val);
+            }
+            out.add(r);
+        }
+        return out;
+    }
+
+    public Map<String, Object> getOverview() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        try { r.put("customerCount", jdbc.queryForObject("SELECT COUNT(*) FROM customer", Long.class)); }
+        catch (Exception e) { r.put("customerCount", 0L); }
+        try { r.put("filmCount", jdbc.queryForObject("SELECT COUNT(*) FROM film", Long.class)); }
+        catch (Exception e) { r.put("filmCount", 0L); }
+        try { r.put("inventoryCount", jdbc.queryForObject("SELECT COUNT(*) FROM inventory", Long.class)); }
+        catch (Exception e) { r.put("inventoryCount", 0L); }
+        try { r.put("totalRevenue", jdbc.queryForObject("SELECT COALESCE(SUM(amount),0) FROM payment", java.math.BigDecimal.class)); }
+        catch (Exception e) { r.put("totalRevenue", java.math.BigDecimal.ZERO); }
+
+        try {
+            String sql = "SELECT DATE_FORMAT(payment_date, '%Y-%m') AS m, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev FROM payment GROUP BY m ORDER BY m DESC LIMIT 12";
+            List<Map<String, Object>> trends = jdbc.queryForList(sql);
+            List<Map<String, Object>> trendList = new ArrayList<>();
+            for (Map<String, Object> t : trends) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("month", t.get("m"));
+                item.put("rentals", ((Number) t.get("cnt")).intValue());
+                item.put("revenue", t.get("rev"));
+                trendList.add(item);
+            }
+            r.put("monthlyTrends", trendList);
+        } catch (Exception e) { r.put("monthlyTrends", List.of()); }
+
+        try {
+            List<Map<String, Object>> topFilms = jdbc.queryForList(
+                "SELECT f.title, COUNT(r.rental_id) AS rentals FROM film f JOIN inventory i ON f.film_id=i.film_id JOIN rental r ON i.inventory_id=r.inventory_id GROUP BY f.film_id ORDER BY rentals DESC LIMIT 10"
+            );
+            List<Map<String, Object>> filmList = new ArrayList<>();
+            for (Map<String, Object> tf : topFilms) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("title", tf.get("title"));
+                item.put("rentals", ((Number) tf.get("rentals")).intValue());
+                filmList.add(item);
+            }
+            r.put("topFilms", filmList);
+        } catch (Exception e) { r.put("topFilms", List.of()); }
+
+        try {
+            Map<String, Object> activeStats = new LinkedHashMap<>();
+            List<Map<String, Object>> activeRows = jdbc.queryForList(
+                "SELECT active, COUNT(*) AS cnt FROM customer GROUP BY active"
+            );
+            long active = 0, inactive = 0;
+            for (Map<String, Object> ar : activeRows) {
+                Object a = ar.get("active");
+                long cnt = ((Number) ar.get("cnt")).longValue();
+                if (a instanceof Boolean) {
+                    if ((Boolean) a) active = cnt; else inactive = cnt;
+                } else if (a instanceof Number) {
+                    if (((Number) a).intValue() == 1) active = cnt; else inactive = cnt;
+                } else if (a != null && a.toString().equalsIgnoreCase("true")) {
+                    active = cnt;
+                } else {
+                    inactive = cnt;
+                }
+            }
+            long total = active + inactive;
+            int ratio = total > 0 ? (int) Math.round(active * 100.0 / total) : 0;
+            activeStats.put("active", active);
+            activeStats.put("inactive", inactive);
+            activeStats.put("ratio", ratio);
+            r.put("activeStats", activeStats);
+        } catch (Exception e) { r.put("activeStats", Map.of("active", 0, "inactive", 0, "ratio", 0)); }
+
+        return r;
+    }
+
 }
