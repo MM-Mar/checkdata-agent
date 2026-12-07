@@ -7,6 +7,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -141,7 +144,8 @@ public class TableQueryService {
     private static final Map<String, Set<String>> SENSITIVE_COLUMNS = Map.ofEntries(
             Map.entry("customer", Set.of("email")),
             Map.entry("address", Set.of("phone")),
-            Map.entry("staff", Set.of("email", "password"))
+            Map.entry("staff", Set.of("email", "password")),
+            Map.entry("payment", Set.of("amount"))
     );
     private static final Map<String, Set<String>> BUSINESS_VIEW_FIELDS = Map.ofEntries(
             Map.entry("film", Set.of("film_id", "title", "description", "release_year", "rating", "length", "rental_rate", "stock_count")),
@@ -195,14 +199,15 @@ public class TableQueryService {
             return dataScopeRewriter.rewrite(sql, ctx);
         } catch (RewriteException e) {
             log.warn("[dataScope] rewrite denied: {}", e.getMessage());
-            int whereIdx = sql.upper().find(" WHERE ");
-            if (whereIdx >= 0):
-                return sql + " AND 1=0"
-            else:
-                return sql + " WHERE 1=0"
+            int whereIdx = sql.toUpperCase().indexOf(" WHERE ");
+            if (whereIdx >= 0) {
+                return sql + " AND 1=0";
+            } else {
+                return sql + " WHERE 1=0";
+            }
         } catch (Exception e) {
             log.warn("[dataScope] rewrite fail: {}", e.getMessage());
-            return sql
+            return sql;
         }
     }
 
@@ -1140,6 +1145,181 @@ public class TableQueryService {
         } catch (Exception e) { r.put("activeStats", Map.of("active", 0, "inactive", 0, "ratio", 0)); }
 
         return r;
+    }
+
+    public byte[] exportExcel(String table, Integer limit) {
+        List<Map<String, Object>> rows = export(table, limit);
+        List<ColumnInfo> cols = schemaCache.get(table);
+        try (SXSSFWorkbook wb = new SXSSFWorkbook(1000);
+             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet(table);
+
+            Row headerRow = sheet.createRow(0);
+            CellStyle headerStyle = wb.createCellStyle();
+            Font headerFont = wb.createFont();
+            headerFont.setBold(true);
+            headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            headerStyle.setBorderBottom(BorderStyle.THIN);
+            headerStyle.setBorderTop(BorderStyle.THIN);
+            headerStyle.setBorderLeft(BorderStyle.THIN);
+            headerStyle.setBorderRight(BorderStyle.THIN);
+            for (int i = 0; i < cols.size(); i++) {
+                Cell cell = headerRow.createCell(i);
+                String label = cols.get(i).getLabel() != null ? cols.get(i).getLabel() : cols.get(i).getName();
+                cell.setCellValue(label);
+                cell.setCellStyle(headerStyle);
+            }
+
+            int rowNum = 1;
+            for (Map<String, Object> row : rows) {
+                Row excelRow = sheet.createRow(rowNum++);
+                for (int i = 0; i < cols.size(); i++) {
+                    Object val = row.get(cols.get(i).getName());
+                    Cell cell = excelRow.createCell(i);
+                    setCellValue(cell, val);
+                }
+            }
+
+            for (int i = 0; i < cols.size(); i++) {
+                ((org.apache.poi.xssf.streaming.SXSSFSheet) sheet).trackAllColumnsForAutoSizing();
+                sheet.autoSizeColumn(i);
+            }
+            wb.write(bos);
+            return bos.toByteArray();
+        } catch (Exception e) {
+            throw new RuntimeException("Excel export failed: " + e.getMessage(), e);
+        }
+    }
+
+    private void setCellValue(Cell cell, Object val) {
+        if (val == null) {
+            cell.setBlank();
+        } else if (val instanceof Number n) {
+            cell.setCellValue(n.doubleValue());
+        } else if (val instanceof Boolean b) {
+            cell.setCellValue(b);
+        } else if (val instanceof java.util.Date d) {
+            cell.setCellValue(d);
+        } else {
+            cell.setCellValue(String.valueOf(val));
+        }
+    }
+
+    public Map<String, Object> importExcel(String table, java.io.InputStream is) {
+        List<ColumnInfo> cols = schemaCache.get(table);
+        List<String> insertCols = new ArrayList<>();
+        for (ColumnInfo c : cols) {
+            if (c.isPrimaryKey()) continue;
+            if (c.getName().equalsIgnoreCase("last_update")) continue;
+            if (c.getName().equalsIgnoreCase("create_date")) continue;
+            insertCols.add(c.getName());
+        }
+
+        Map<String, Integer> colIndex = new LinkedHashMap<>();
+        List<Object[]> dataRows = new ArrayList<>();
+
+        try (Workbook wb = new XSSFWorkbook(is)) {
+            Sheet sheet = wb.getSheetAt(0);
+            if (sheet == null || sheet.getLastRowNum() < 1) {
+                throw new IllegalArgumentException("Excel 为空");
+            }
+
+            Row headerRow = sheet.getRow(0);
+            for (int cIdx = 0; cIdx < headerRow.getLastCellNum(); cIdx++) {
+                Cell cell = headerRow.getCell(cIdx);
+                String h = cell != null ? cell.getStringCellValue().trim() : "";
+                if (h.isBlank()) continue;
+                for (ColumnInfo c : cols) {
+                    if (h.equalsIgnoreCase(c.getName()) || h.equals(c.getLabel())) {
+                        colIndex.put(c.getName(), cIdx);
+                        break;
+                    }
+                }
+            }
+
+            for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+                Row row = sheet.getRow(r);
+                if (row == null) continue;
+                boolean hasData = false;
+                Object[] values = new Object[insertCols.size()];
+                for (int i = 0; i < insertCols.size(); i++) {
+                    Integer ci = colIndex.get(insertCols.get(i));
+                    if (ci != null && ci < row.getLastCellNum()) {
+                        Cell cell = row.getCell(ci);
+                        if (cell != null) {
+                            values[i] = readCellValue(cell);
+                            if (values[i] != null) hasData = true;
+                        }
+                    }
+                }
+                if (hasData) {
+                    dataRows.add(values);
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new RuntimeException("Excel 读取失败: " + e.getMessage(), e);
+        }
+
+        int success = 0, fail = 0;
+        List<String> errors = new ArrayList<>();
+        java.sql.Connection conn = null;
+        java.sql.PreparedStatement ps = null;
+        try {
+            conn = dataSource.getConnection();
+            conn.setAutoCommit(false);
+            String placeholders = String.join(", ", java.util.Collections.nCopies(insertCols.size(), "?"));
+            String sql = "INSERT INTO " + table + " (" + String.join(", ", insertCols) + ") VALUES (" + placeholders + ")";
+            ps = conn.prepareStatement(sql);
+            for (Object[] values : dataRows) {
+                for (int i = 0; i < values.length; i++) {
+                    ps.setObject(i + 1, values[i]);
+                }
+                ps.addBatch();
+            }
+            int[] results = ps.executeBatch();
+            conn.commit();
+            for (int r : results) {
+                if (r > 0) success += r;
+            }
+            fail = dataRows.size() - success;
+        } catch (Exception e) {
+            if (conn != null) { try { conn.rollback(); } catch (Exception ignore) {} }
+            errors.add(e.getMessage());
+            success = 0;
+            fail = dataRows.size();
+        } finally {
+            if (ps != null) try { ps.close(); } catch (Exception ignore) {}
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", success);
+        result.put("fail", fail);
+        result.put("errors", errors);
+        return result;
+    }
+
+    private Object readCellValue(Cell cell) {
+        return switch (cell.getCellType()) {
+            case STRING -> cell.getStringCellValue().trim();
+            case NUMERIC -> {
+                if (DateUtil.isCellDateFormatted(cell)) yield cell.getLocalDateTimeCellValue();
+                double v = cell.getNumericCellValue();
+                if (v == Math.floor(v) && !Double.isInfinite(v)) yield (long) v;
+                yield v;
+            }
+            case BOOLEAN -> cell.getBooleanCellValue();
+            case FORMULA -> {
+                try { yield cell.getStringCellValue(); }
+                catch (Exception e) { yield cell.getNumericCellValue(); }
+            }
+            case BLANK -> null;
+            default -> null;
+        };
     }
 
 }

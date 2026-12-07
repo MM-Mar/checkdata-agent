@@ -272,6 +272,54 @@ createApp({
             } catch (e) { DA.toast(e.message || '导出失败', 'error'); }
         };
 
+        const exportExcel = async () => {
+            try {
+                const token = DA.getToken();
+                const url = `/data/${selectedTable.value}/export-excel`;
+                const resp = await fetch(url, { headers: { satoken: token } });
+                if (!resp.ok) throw new Error(`导出失败: ${resp.status}`);
+                const blob = await resp.blob();
+                const fname = resp.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/)?.[1]
+                    || resp.headers.get('Content-Disposition')?.match(/filename="?(.+?)"?$/)?.[1]
+                    || `${selectedTable.value}_export.xlsx`;
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = decodeURIComponent(fname.replace(/%20/g, ' '));
+                a.click();
+                URL.revokeObjectURL(a.href);
+                DA.toast('Excel 导出成功', 'success');
+            } catch (e) { DA.toast(e.message || '导出失败', 'error'); }
+        };
+
+        const importExcel = async () => {
+            if (!isAdmin.value) { DA.toast('仅管理员可导入', 'error'); return; }
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.xlsx,.xls';
+            input.onchange = async () => {
+                const file = input.files[0];
+                if (!file) return;
+                const form = new FormData();
+                form.append('file', file);
+                try {
+                    const token = DA.getToken();
+                    const resp = await fetch(`/data/${selectedTable.value}/import-excel`, {
+                        method: 'POST',
+                        headers: { satoken: token },
+                        body: form
+                    });
+                    const data = await resp.json();
+                    if (resp.ok && data.success) {
+                        DA.toast(`导入成功: ${data.data.success} 条${data.data.fail > 0 ? `, 失败 ${data.data.fail} 条` : ''}`, 'success');
+                        loadRows();
+                    } else {
+                        DA.toast(data.msg || '导入失败', 'error');
+                    }
+                } catch (e) { DA.toast(e.message || '导入失败', 'error'); }
+            };
+            input.click();
+        };
+
         // ===== INIT =====
         onMounted(async () => {
             const user = await DA.requireAdmin();
@@ -295,9 +343,7 @@ createApp({
             manageKeyword, loadingRows, currentTableInfo, currentTableLabel,
             editableColumns, totalPages, pageNumbers,
             loadManage, selectTable, loadSchema, loadRows, goPage, maskVal,
-            showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv, formatDateForInput
+            showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv, exportExcel, importExcel, formatDateForInput
         };
     }
 }).mount('#da-data-app');
-
-

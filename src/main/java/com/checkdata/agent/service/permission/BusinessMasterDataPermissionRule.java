@@ -1,4 +1,4 @@
-﻿package com.checkdata.agent.service.permission;
+package com.checkdata.agent.service.permission;
 
 import com.checkdata.agent.common.datascope.DataScopeContext;
 import com.checkdata.agent.common.enums.DataScope;

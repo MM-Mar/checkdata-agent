@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -162,6 +164,35 @@ public class TableQueryController {
             Map<String, Object> result = new java.util.LinkedHashMap<>();
             result.put("imported", n);
             result.put("table", table);
+            return R.ok(result);
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    @GetMapping("/{table}/export-excel")
+    public ResponseEntity<byte[]> exportExcel(
+            @PathVariable String table,
+            @RequestParam(value = "limit", required = false) Integer limit) {
+        byte[] bytes = tableQueryService.exportExcel(table, limit);
+        String filename = URLEncoder.encode(table + "_export.xlsx", StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + filename)
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(bytes);
+    }
+
+    @PostMapping("/{table}/import-excel")
+    public R<Map<String, Object>> importExcel(
+            @PathVariable String table,
+            @RequestParam("file") MultipartFile file) {
+        try {
+            if (file == null || file.isEmpty()) {
+                return R.fail("请选择要导入的 Excel 文件");
+            }
+            Map<String, Object> result = tableQueryService.importExcel(table, file.getInputStream());
             return R.ok(result);
         } catch (IllegalArgumentException | SecurityException e) {
             return R.forbidden(e.getMessage());
