@@ -55,7 +55,8 @@ public class GlobalExceptionHandler {
         return R.fail(e.getMessage());
     }
 
-    @ExceptionHandler(Exception.class)
+    @ExceptionHandler(value = {Exception.class}, produces = "application/json")
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public R<Void> handleException(Exception e) {
         log.error("系统异常", e);
         return R.fail(e.getMessage());

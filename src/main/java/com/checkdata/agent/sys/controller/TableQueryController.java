@@ -172,7 +172,7 @@ public class TableQueryController {
         }
     }
 
-    @GetMapping("/{table}/export-excel")
+    @GetMapping(value = "/{table}/export-excel", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     public ResponseEntity<byte[]> exportExcel(
             @PathVariable String table,
             @RequestParam(value = "limit", required = false) Integer limit) {
@@ -184,7 +184,7 @@ public class TableQueryController {
                 .body(bytes);
     }
 
-    @PostMapping("/{table}/import-excel")
+    @PostMapping(value = "/{table}/import-excel", consumes = "multipart/form-data", produces = "application/json")
     public R<Map<String, Object>> importExcel(
             @PathVariable String table,
             @RequestParam("file") MultipartFile file) {
