@@ -80,8 +80,8 @@ SELECT n,
        IF(MOD(n, 20) = 0, 0, 1),
        DATE_ADD('2025-06-01', INTERVAL MOD(n * 37, 400) DAY)
 FROM seq
-JOIN surnames s ON s.r = MOD(n - 1, 20) + 1
-JOIN given g ON g.r = MOD(FLOOR((n - 1) / 20), 4) + 1;
+JOIN surnames s ON s.r = MOD(FLOOR((n - 1) / 4), 20) + 1
+JOIN given g ON g.r = MOD(n - 1, 4) + 1;
 
 -- ---------- 6. 影片 40（中文片名/简介，2025-2026 发行，5 档费率各 8 部） ----------
 -- 注：film_text 由 ins_film 触发器自动镜像
