@@ -801,7 +801,7 @@ function mgrStaff() {
   h += '<div style="font-size:11px;color:#6b7280;margin-bottom:10px">数据来自 payment 表 staff_id 维度聚合，范围：dept_id IN (' + deptSubtree(curScope.rootId).join(',') + ')</div>';
   h += '<table class="biz"><thead><tr><th>姓名</th><th>角色</th><th>本月租赁</th><th>贡献营收</th><th>排名</th></tr></thead><tbody>';
   staff.forEach((s,i) => {
-    h += '<tr><td><b>' + s.name + '</b></td><td>' + s.role + '</td><td class="pk">' + s.rentals + '</td><td class="pk">$' + s.revenue.toLocaleString() + '</td><td>medals[i] || (i+1) + '</td></tr>';
+    h += '<tr><td><b>' + s.name + '</b></td><td>' + s.role + '</td><td class="pk">' + s.rentals + '</td><td class="pk">$' + s.revenue.toLocaleString() + '</td><td>' + (medals[i] || (i+1)) + '</td></tr>';
   });
   h += '</tbody></table>';
   h += '<div class="perm-bar info">💡 Manager 只能看下属员工，不跨部门。范围：' + curScope.label + '</div>';

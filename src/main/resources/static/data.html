@@ -156,6 +156,7 @@
         <div v-show="activeTab==='manage'" class="da-manage">
             <div class="da-manage-sidebar">
                 <div class="da-manage-side-title"><i class="fas fa-database"></i> 业务数据表</div>
+                <div class="da-manage-side-hint">门店维度见组织架构（部门树）</div>
                 <div v-for="t in tables" :key="t.name" class="da-manage-table-item"
                     :class="{ active: selectedTable===t.name }" @click="selectTable(t.name)">
                     <i class="fas fa-table"></i>
@@ -236,6 +237,22 @@
                     </div>
                 </template>
                 <div v-else class="da-manage-empty"><i class="fas fa-table-list"></i><p>请选择左侧数据表</p></div>
+            </div>
+        </div>
+
+        <div v-if="confirmVisible" class="da-modal-mask" @click.self="confirmCancel">
+            <div class="da-modal da-modal-sm">
+                <div class="da-modal-header">
+                    <h3><i class="fas fa-triangle-exclamation"></i> 操作确认</h3>
+                    <button class="da-modal-close" @click="confirmCancel"><i class="fas fa-xmark"></i></button>
+                </div>
+                <div class="da-modal-body">
+                    <p class="da-confirm-msg">{{ confirmMsg }}</p>
+                </div>
+                <div class="da-modal-footer">
+                    <button class="da-btn da-btn-outline" @click="confirmCancel">取消</button>
+                    <button class="da-btn da-btn-danger" @click="confirmOk">确认删除</button>
+                </div>
             </div>
         </div>
 

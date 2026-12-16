@@ -41,7 +41,7 @@ public class TableQueryService {
     private static final Set<String> ALLOWED_TABLES = Set.of(
             "actor", "address", "category", "city", "country",
             "customer", "film", "film_actor", "film_category", "film_text",
-            "inventory", "language", "payment", "rental", "store"
+            "inventory", "language", "payment", "rental"
     );
 
     private static final Map<String, String> TABLE_LABELS = Map.ofEntries(
@@ -58,9 +58,7 @@ public class TableQueryService {
             Map.entry("inventory", "库存"),
             Map.entry("language", "语言"),
             Map.entry("payment", "支付订单"),
-            Map.entry("rental", "租赁记录"),
-            Map.entry("store", "门店"),
-            Map.entry("staff", "员工")
+            Map.entry("rental", "租赁记录")
     );
 
     private static final Map<String, Map<String, String>> COLUMN_LABELS = Map.ofEntries(
@@ -127,24 +125,12 @@ public class TableQueryService {
                     Map.entry("return_date", "归还时间"), Map.entry("staff_id", "员工编号"),
                     Map.entry("user_id", "操作人"), Map.entry("dept_id", "所属部门"),
                     Map.entry("last_update", "更新时间")
-            )),
-            Map.entry("store", Map.ofEntries(
-                    Map.entry("store_id", "门店编号"), Map.entry("manager_staff_id", "经理员工编号"),
-                    Map.entry("address_id", "地址编号"), Map.entry("last_update", "更新时间")
-            )),
-            Map.entry("staff", Map.ofEntries(
-                    Map.entry("staff_id", "员工编号"), Map.entry("first_name", "姓"), Map.entry("last_name", "名"),
-                    Map.entry("address_id", "地址编号"), Map.entry("email", "邮箱"),
-                    Map.entry("store_id", "门店编号"), Map.entry("active", "在职状态"),
-                    Map.entry("username", "用户名"), Map.entry("password", "密码"),
-                    Map.entry("last_update", "更新时间")
             ))
     );
 
     private static final Map<String, Set<String>> SENSITIVE_COLUMNS = Map.ofEntries(
             Map.entry("customer", Set.of("email")),
             Map.entry("address", Set.of("phone")),
-            Map.entry("staff", Set.of("email", "password")),
             Map.entry("payment", Set.of("amount"))
     );
     private static final Map<String, Set<String>> BUSINESS_VIEW_FIELDS = Map.ofEntries(
@@ -443,6 +429,14 @@ public class TableQueryService {
         }
     }
 
+    private boolean isMarketRole() {
+        try {
+            return StpUtil.getRoleList().contains("market_staff");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean isSensitive(String table, String column) {
         Set<String> cols = SENSITIVE_COLUMNS.get(table);
         return cols != null && cols.contains(column);
@@ -466,6 +460,8 @@ public class TableQueryService {
 
     private List<Map<String, Object>> maskRowsIfNeeded(String table, List<Map<String, Object>> rows) {
         if (isAdminRole()) return rows;
+        // market_staff 选品定价需要 payment.amount 真实金额（规则见 sys_data_table_permission 与 DATA_ADMIN_OPTIMIZE_PLAN D1）
+        if ("payment".equals(table) && isMarketRole()) return rows;
         if (SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).isEmpty()) return rows;
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {
@@ -1109,7 +1105,10 @@ public class TableQueryService {
         } catch (Exception e) { r.put("topFilms", List.of()); }
 
         try {
-            String topCustsSql = "SELECT c.first_name, c.last_name, COUNT(r.rental_id) AS rentals FROM customer c JOIN rental r ON c.customer_id=r.customer_id GROUP BY c.customer_id ORDER BY rentals DESC LIMIT 5";
+            String topCustsSql = "SELECT c.first_name, c.last_name, SUM(p.amount) AS total_spent, COUNT(r.rental_id) AS rentals " +
+                    "FROM customer c JOIN rental r ON c.customer_id=r.customer_id " +
+                    "JOIN payment p ON p.rental_id=r.rental_id " +
+                    "GROUP BY c.customer_id ORDER BY total_spent DESC LIMIT 5";
             List<Map<String, Object>> topCusts = jdbc.queryForList(rewriteWithScope(topCustsSql));
             List<Map<String, Object>> custList = new ArrayList<>();
             for (Map<String, Object> tc : topCusts) {
@@ -1117,6 +1116,7 @@ public class TableQueryService {
                 String fn = String.valueOf(tc.get("first_name"));
                 String ln = String.valueOf(tc.get("last_name"));
                 item.put("name", fn + " " + ln);
+                item.put("total_spent", tc.get("total_spent"));
                 item.put("rentals", ((Number) tc.get("rentals")).intValue());
                 custList.add(item);
             }

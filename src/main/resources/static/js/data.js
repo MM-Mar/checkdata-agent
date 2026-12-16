@@ -207,13 +207,33 @@ createApp({
             const pkCol = columns.value.find(c => c.primaryKey);
             if (!pkCol) return;
             const pkVal = row[pkCol.name];
-            DA.confirm(`确定删除这条 ${currentTableLabel.value} 数据吗？`, async () => {
+            showConfirm(`确定删除这条 ${currentTableLabel.value} 数据吗？删除后不可恢复。`, async () => {
                 try {
                     await DA.apiDelete(`/data/${selectedTable.value}/rows/${pkVal}`);
                     DA.toast('删除成功', 'success');
                     await loadRows();
                 } catch (e) { DA.toast(e.message || '删除失败', 'error'); }
             });
+        };
+
+        // ===== 本地确认弹窗（common.js 无 DA.confirm，原删除按钮点击即抛错） =====
+        const confirmVisible = ref(false);
+        const confirmMsg = ref('');
+        let confirmCb = null;
+        const showConfirm = (msg, cb) => {
+            confirmMsg.value = msg;
+            confirmCb = cb;
+            confirmVisible.value = true;
+        };
+        const confirmOk = async () => {
+            const cb = confirmCb;
+            confirmVisible.value = false;
+            confirmCb = null;
+            if (cb) await cb();
+        };
+        const confirmCancel = () => {
+            confirmVisible.value = false;
+            confirmCb = null;
         };
 
         const saveRow = async () => {
@@ -344,7 +364,8 @@ createApp({
             manageKeyword, loadingRows, currentTableInfo, currentTableLabel,
             editableColumns, totalPages, pageNumbers,
             loadManage, selectTable, loadSchema, loadRows, goPage, maskVal,
-            showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv, exportExcel, importExcel, formatDateForInput
+            showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv, exportExcel, importExcel, formatDateForInput,
+            confirmVisible, confirmMsg, confirmOk, confirmCancel
         };
     }
 }).mount('#da-data-app');
