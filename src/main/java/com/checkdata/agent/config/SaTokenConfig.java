@@ -91,10 +91,42 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/audit/**")
                     .check(r -> StpUtil.checkRole("admin"));
 
-            // TableQueryController (/data/**) — GET/HEAD 需登录（dataScope 在 Service 层做行级过滤），写操作/导出 admin
+            // TableQueryController + BizViewController (/data/**)
+            // GET/HEAD 需登录（dataScope 在 Service 层做行级过滤）；导出/导入 admin；
+            // 写操作：admin 放行，employee 仅业务开单/归还（/data/biz/employee/**）
+            // 与 payment/rental 的 rows 写入（Service 层强制注入 user_id/dept_id 并限字段）
             SaRouter.match("/data/**")
-                    .check(r -> requireAdminOnWrite());
+                    .check(r -> requireDataAccess());
         })).addPathPatterns("/**");
+    }
+
+    private void requireDataAccess() {
+        HttpServletRequest req = currentRequest();
+        String method = req != null ? req.getMethod() : "GET";
+        String uri = req != null ? req.getRequestURI() : "";
+        boolean isTransfer = uri.contains("/export") || uri.contains("/import");
+        if (isTransfer) {
+            StpUtil.checkRole("admin");
+            return;
+        }
+        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
+            return;
+        }
+        if (StpUtil.getRoleList().contains("admin")) {
+            return;
+        }
+        if (StpUtil.getRoleList().contains("employee")) {
+            if (uri.startsWith("/data/biz/employee/")) {
+                return;
+            }
+            String[] segs = uri.split("/");
+            // /data/{table}/rows[/{pk}] 且 table ∈ payment/rental
+            if (segs.length >= 3 && "data".equals(segs[1])
+                    && ("payment".equals(segs[2]) || "rental".equals(segs[2]))) {
+                return;
+            }
+        }
+        StpUtil.checkRole("admin");
     }
 
     private void requireAdminOnWrite() {

@@ -15,9 +15,8 @@
 -- 重要说明：
 --   1) rental/payment/customer 有 BEFORE INSERT 触发器强制日期=NOW()，
 --      补种期间临时摘除，脚本结束按原定义重建（DROP TRIGGER IF EXISTS 保证可重入）。
---   2) 租赁日期/库存/客户用 RAND() 生成，数据分布有真实方差；
---      (rental_date, inventory_id, customer_id) 唯一键空间约 36M，期望碰撞
---      约 3 行由 INSERT IGNORE 跳过，不影响整体。
+--   2) 租赁采用"确定性插入 + UPDATE 随机化"两步法：INSERT 保证唯一键零碰撞，
+--      UPDATE 中 RAND() 逐行求值，避免 CTE 合并展开后 RAND() 重复求值的脏数据。
 --   3) film_text 由 ins_film AFTER INSERT 触发器自动镜像，脚本不显式插入。
 --   4) 幂等：显式主键 + INSERT IGNORE，可重复执行；只增不删，保留 2005-2006 历史。
 -- =====================================================================
@@ -166,27 +165,34 @@ SELECT 4581 + n, 1000 + FLOOR((n - 1) / 4) + 1
 FROM seq;
 
 -- ---------- 9. 租赁 15,600（2025-12-01 ~ 2026-12-14，4 销售部均匀分布） ----------
--- RAND() 生成真实方差（每客户租赁次数/消费金额自然分化，热片集中效应）；
--- rental_date 叠加 MOD(n, 86400) 秒级偏移 → 每行日期互异，
--- 唯一键 (rental_date, inventory_id, customer_id) 零碰撞（日期唯一则组合必唯一）。
--- 2026-11-01 起的租赁约 1/4 未归还 → 在租中/超期指标真实化
+-- 两步法：
+--   1) 确定性插入（日期=互素模运算+秒级偏移 → 每行日期唯一，唯一键零碰撞）
+--   2) UPDATE 施加随机方差（UPDATE 中 RAND() 逐行求值且直接引用本行列，
+--      规避 INSERT..CTE 被合并展开后 RAND() 表达式重复求值导致
+--      "归还条件日期 ≠ 实际写入日期"的脏数据）
 INSERT IGNORE INTO rental (rental_id, rental_date, inventory_id, customer_id, return_date, user_id, dept_id)
-WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM seq WHERE n < 15600),
-pre AS (
-    SELECT n,
-           16049 + n AS rid,
-           DATE_ADD(DATE_ADD('2025-12-01 09:00:00', INTERVAL FLOOR(RAND() * 379) DAY),
-                    INTERVAL MOD(n, 86400) SECOND) AS d,
-           4582 + FLOOR(RAND() * 400) AS inv,
-           600 + FLOOR(RAND() * 240) AS cust,
-           CASE MOD(n, 4) WHEN 1 THEN 20 WHEN 2 THEN 21 WHEN 3 THEN 22 ELSE 23 END AS uid,
-           CASE MOD(n, 4) WHEN 1 THEN 211 WHEN 2 THEN 221 WHEN 3 THEN 231 ELSE 311 END AS dep
-    FROM seq)
-SELECT rid, d, inv, cust,
-       CASE WHEN d >= '2026-11-01' AND RAND() < 0.25 THEN NULL
-            ELSE DATE_ADD(d, INTERVAL (FLOOR(RAND() * 3) + 1) DAY) END,
-       uid, dep
-FROM pre;
+WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM seq WHERE n < 15600)
+SELECT 16049 + n,
+       DATE_ADD(DATE_ADD('2025-12-01 09:00:00', INTERVAL MOD(n * 265443, 379) DAY),
+                INTERVAL MOD(n, 86400) SECOND),
+       4582 + MOD(n * 40503, 400),
+       600 + MOD(n * 29149, 240),
+       NULL,
+       CASE MOD(n, 4) WHEN 1 THEN 20 WHEN 2 THEN 21 WHEN 3 THEN 22 ELSE 23 END,
+       CASE MOD(n, 4) WHEN 1 THEN 211 WHEN 2 THEN 221 WHEN 3 THEN 231 ELSE 311 END
+FROM seq;
+
+-- 随机化客户/库存（真实方差；rental_date 每行唯一 → 唯一键不可能碰撞）
+UPDATE rental SET
+  inventory_id = 4582 + FLOOR(RAND() * 400),
+  customer_id  = 600 + FLOOR(RAND() * 240)
+WHERE rental_id > 16049;
+
+-- 归还日：2026-11-01 起的租赁约 1/4 未归还，其余 +1~3 天（基于本行 rental_date，归还日恒晚于租赁日）
+UPDATE rental SET return_date =
+  CASE WHEN rental_date >= '2026-11-01' AND RAND() < 0.25 THEN NULL
+       ELSE DATE_ADD(rental_date, INTERVAL (FLOOR(RAND() * 3) + 1) DAY) END
+WHERE rental_id > 16049;
 
 -- ---------- 10. 支付 15,600（与租赁 1:1，金额=影片租赁费率，payment_id = rental_id + 32000） ----------
 INSERT IGNORE INTO payment (payment_id, customer_id, user_id, rental_id, amount, payment_date, dept_id)

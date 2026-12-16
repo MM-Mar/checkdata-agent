@@ -855,6 +855,36 @@ public class TableQueryService {
     }
 
     /**
+     * 写入权限（业务化 W1）：admin 全表可写；employee 仅 payment/rental（开单业务），
+     * 且 user_id/dept_id 由服务端强制注入（前端传值无效）。
+     */
+    private void requireWrite(String table) {
+        if (isAdminRole()) return;
+        if (isEmployeeRole() && ("payment".equals(table) || "rental".equals(table))) return;
+        throw new SecurityException("无该表的写入权限（仅管理员；店员仅可开租赁/支付单）");
+    }
+
+    private boolean isEmployeeRole() {
+        try {
+            return StpUtil.getRoleList().contains("employee");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** employee 写入时强制注入本人 user_id 与主部门 dept_id */
+    private void injectEmployeeScope(String table, Map<String, Object> data) {
+        if (isAdminRole() || !isEmployeeRole()) return;
+        if (!("payment".equals(table) || "rental".equals(table))) return;
+        Long uid = StpUtil.getLoginIdAsLong();
+        data.put("user_id", uid);
+        List<Long> depts = jdbc.queryForList(
+                "SELECT dept_id FROM sys_user_dept WHERE user_id = ? ORDER BY dept_id LIMIT 1", Long.class, uid);
+        if (depts.isEmpty()) throw new SecurityException("当前用户未挂载部门");
+        data.put("dept_id", depts.get(0));
+    }
+
+    /**
      * 编辑表单 dept_id/user_id 下拉选项（仅 admin）：真实部门与用户，保证写入值合法。
      */
     public Map<String, Object> getScopeRefs() {
@@ -960,7 +990,8 @@ public class TableQueryService {
 
     public Map<String, Object> insertRow(String table, Map<String, Object> data) {
         validateTable(table);
-        requireAdmin();
+        requireWrite(table);
+        injectEmployeeScope(table, data);
         List<String> cols = whitelistColumns(table, data, true);
         if (cols.isEmpty()) throw new IllegalArgumentException("no valid columns to insert");
         validateScopeColumns(table, data, true);
@@ -988,6 +1019,19 @@ public class TableQueryService {
 
     public Map<String, Object> updateRow(String table, Map<String, Object> data, Object pkValue) {
         validateTable(table);
+        if (!isAdminRole() && isEmployeeRole()) {
+            // W1 店员归还登记：仅 rental 表、仅 return_date、仅自己经手的行、归还时间强制 NOW()
+            if (!"rental".equals(table)) throw new SecurityException("店员仅可做租赁归还登记");
+            List<String> cols = whitelistColumns(table, data, true);
+            if (cols.size() != 1 || !cols.contains("return_date")) {
+                throw new SecurityException("店员仅可修改归还时间（归还登记）");
+            }
+            Long uid = StpUtil.getLoginIdAsLong();
+            int n = jdbc.update("UPDATE rental SET return_date = NOW() WHERE rental_id = ? AND user_id = ? AND return_date IS NULL",
+                    pkValue, uid);
+            if (n == 0) throw new IllegalArgumentException("归还登记失败（租赁单不存在、非本人经手或已归还）");
+            return jdbc.queryForMap("SELECT * FROM rental WHERE rental_id = ?", pkValue);
+        }
         requireAdmin();
         ColumnInfo pk = pkColumn(table);
         if (pk == null) throw new IllegalArgumentException("table has no primary key");

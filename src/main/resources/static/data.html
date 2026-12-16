@@ -44,6 +44,186 @@
             <div v-else-if="!overview" class="da-db-error">
                 <i class="fas fa-exclamation-triangle"></i> 数据加载失败，请重试
             </div>
+            <template v-if="isEmployee">
+                <section class="wb-hero">
+                    <div class="wb-hero-left">
+                        <div class="wb-greet">👋 你好，<b>{{ wb ? (wb.nickname || wb.username) : '' }}</b></div>
+                        <div class="wb-dept">{{ wb ? wb.deptName : '' }} · 店员工作台</div>
+                    </div>
+                    <div class="wb-hero-right">
+                        <button class="da-btn da-btn-primary" @click="openOrder"><i class="fas fa-plus"></i> 发起租赁</button>
+                        <button class="da-btn da-btn-outline" @click="refreshWorkbench"><i class="fas fa-sync-alt"></i> 刷新</button>
+                    </div>
+                </section>
+
+                <section class="da-db-metrics" v-if="wb">
+                    <div class="da-metric-card">
+                        <div class="da-metric-icon" style="background:linear-gradient(135deg,#a8edea,#fed6e3)"><i class="fas fa-clock"></i></div>
+                        <div class="da-metric-info"><div class="da-metric-value">{{ formatNum(wb.quick.active) }}</div><div class="da-metric-label">在租中</div></div>
+                    </div>
+                    <div class="da-metric-card">
+                        <div class="da-metric-icon" style="background:linear-gradient(135deg,#f5576c,#fa709a)"><i class="fas fa-bell"></i></div>
+                        <div class="da-metric-info"><div class="da-metric-value">{{ formatNum(wb.quick.overdue) }}</div><div class="da-metric-label">超期催还</div></div>
+                    </div>
+                    <div class="da-metric-card">
+                        <div class="da-metric-icon" style="background:linear-gradient(135deg,#43e97b,#38f9d7)"><i class="fas fa-cart-plus"></i></div>
+                        <div class="da-metric-info"><div class="da-metric-value">{{ formatNum(wb.quick.todayOrders) }}</div><div class="da-metric-label">今日订单</div></div>
+                    </div>
+                    <div class="da-metric-card" v-if="wbPerf">
+                        <div class="da-metric-icon" style="background:linear-gradient(135deg,#667eea,#764ba2)"><i class="fas fa-bullseye"></i></div>
+                        <div class="da-metric-info"><div class="da-metric-value">{{ wbPerf.completion }}%</div><div class="da-metric-label">目标完成率</div></div>
+                    </div>
+                </section>
+
+                <section class="da-db-row" v-if="wbPerf">
+                    <div class="da-panel">
+                        <div class="da-panel-title"><i class="fas fa-bullseye"></i> 本月业绩</div>
+                        <div class="da-panel-body">
+                            <div class="wb-perf-row">
+                                <div class="wb-perf-item">本月完成租赁<b>{{ formatNum(wbPerf.monthRentals) }}</b> 笔</div>
+                                <div class="wb-perf-item">本月营收<b>${{ formatMoney(wbPerf.monthRevenue) }}</b></div>
+                                <div class="wb-perf-item">目标<b>{{ formatNum(wbPerf.target) }}</b> 笔</div>
+                            </div>
+                            <div class="wb-progress">
+                                <div class="wb-progress-bar"><div class="wb-progress-fill" :style="{ width: Math.min(100, Number(wbPerf.completion)) + '%' }"></div></div>
+                                <span class="wb-progress-pct">{{ wbPerf.completion }}%</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="da-db-row">
+                    <div class="da-panel">
+                        <div class="da-panel-title"><i class="fas fa-bell"></i> 待办催还（超期 {{ wbTasks.overdueTotal }} 单）</div>
+                        <div class="da-panel-body">
+                            <table v-if="wbTasks.overdue.length" class="wb-table">
+                                <thead><tr><th>客户</th><th>影片</th><th>租赁日</th><th>状态</th><th></th></tr></thead>
+                                <tbody>
+                                    <tr v-for="t in wbTasks.overdue" :key="t.rental_id">
+                                        <td>{{ t.customer_name }}</td>
+                                        <td>《{{ t.film_title }}》</td>
+                                        <td>{{ t.rental_date }}</td>
+                                        <td><span class="da-badge da-badge-off">超期 {{ t.overdue_days }} 天</span></td>
+                                        <td><button class="da-btn da-btn-outline da-btn-sm" @click="markReturn(t.rental_id)">登记归还</button></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div v-else class="da-panel-empty"><i class="fas fa-check-circle"></i> 暂无超期单</div>
+                        </div>
+                    </div>
+                    <div class="da-panel">
+                        <div class="da-panel-title"><i class="fas fa-list"></i> 我处理过的租赁（最近 20 单）</div>
+                        <div class="da-panel-body">
+                            <table v-if="wb && wb.recentRentals.length" class="wb-table">
+                                <thead><tr><th>客户</th><th>影片</th><th>时间</th><th>状态</th></tr></thead>
+                                <tbody>
+                                    <tr v-for="r in wb.recentRentals" :key="r.rental_id">
+                                        <td>{{ r.customer_name }}</td>
+                                        <td>《{{ r.film_title }}》</td>
+                                        <td>{{ r.rental_date }}</td>
+                                        <td>
+                                            <span v-if="r.status==='已归还'" class="da-badge da-badge-on">{{ r.status }}</span>
+                                            <span v-else-if="r.status==='在租中'" class="da-badge da-badge-info">{{ r.status }}</span>
+                                            <span v-else class="da-badge da-badge-off">{{ r.status }}</span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="da-db-row">
+                    <div class="da-panel">
+                        <div class="da-panel-title"><i class="fas fa-users"></i> 我的客户（{{ wbCustomers.total }} 人）</div>
+                        <div class="da-panel-body">
+                            <table v-if="wbCustomers.customers.length" class="wb-table">
+                                <thead><tr><th>姓名</th><th>累计租赁</th><th>最近到店</th><th>标签</th></tr></thead>
+                                <tbody>
+                                    <tr v-for="c in wbCustomers.customers" :key="c.customer_id">
+                                        <td><b>{{ c.name }}</b></td>
+                                        <td>{{ formatNum(c.total_rentals) }} 单</td>
+                                        <td>{{ c.last_date }}</td>
+                                        <td><span class="da-badge" :class="tagClass(c.tag)">{{ c.tag }}</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div class="wb-pager" v-if="wbCustomers.total > 20">
+                                <button class="da-page-btn" :disabled="wbCustomers.page<=1" @click="loadWorkbenchCustomers(wbCustomers.page-1)">上一页</button>
+                                <span class="da-page-info">第 {{ wbCustomers.page }} 页</span>
+                                <button class="da-page-btn" :disabled="wbCustomers.page*20 >= wbCustomers.total" @click="loadWorkbenchCustomers(wbCustomers.page+1)">下一页</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="da-panel">
+                        <div class="da-panel-title"><i class="fas fa-coins"></i> 我收过的订单（最近 20 笔）</div>
+                        <div class="da-panel-body">
+                            <table v-if="wb && wb.recentPayments.length" class="wb-table">
+                                <thead><tr><th>客户</th><th>影片</th><th>金额</th><th>时间</th></tr></thead>
+                                <tbody>
+                                    <tr v-for="p in wb.recentPayments" :key="p.payment_id">
+                                        <td>{{ p.customer_name }}</td>
+                                        <td>《{{ p.film_title }}》</td>
+                                        <td class="da-td-money">${{ formatMoney(p.amount) }}</td>
+                                        <td>{{ p.payment_date }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
+                        </div>
+                    </div>
+                </section>
+
+                <div v-if="orderVisible" class="da-modal-mask" @click.self="orderVisible=false">
+                    <div class="da-modal">
+                        <div class="da-modal-header">
+                            <h3><i class="fas fa-ticket"></i> 发起租赁</h3>
+                            <button class="da-modal-close" @click="orderVisible=false"><i class="fas fa-xmark"></i></button>
+                        </div>
+                        <div class="da-modal-body">
+                            <div class="da-form-row">
+                                <label class="da-form-label">1. 选择客户</label>
+                                <div class="wb-search-box">
+                                    <input v-model="orderCustomerKw" class="da-form-input" placeholder="搜索客户姓名，如：王"
+                                        @keyup.enter="searchOrderCustomers" />
+                                    <button class="da-btn da-btn-outline da-btn-sm" @click="searchOrderCustomers">搜索</button>
+                                </div>
+                                <div v-if="orderCustomerList.length" class="wb-pick-list">
+                                    <div v-for="c in orderCustomerList" :key="c.customer_id" class="wb-pick-item"
+                                        :class="{ on: orderSelCustomer && String(orderSelCustomer.customer_id)===String(c.customer_id) }"
+                                        @click="orderSelCustomer=c">
+                                        {{ c.name }}<span v-if="c.city"> · {{ c.city }}</span>
+                                    </div>
+                                </div>
+                                <div v-if="orderSelCustomer" class="wb-selected">✅ 已选客户：<b>{{ orderSelCustomer.name }}</b></div>
+                            </div>
+                            <div class="da-form-row">
+                                <label class="da-form-label">2. 选择影片</label>
+                                <div class="wb-search-box">
+                                    <input v-model="orderFilmKw" class="da-form-input" placeholder="搜索影片，如：星河远征"
+                                        @keyup.enter="searchOrderFilms" />
+                                    <button class="da-btn da-btn-outline da-btn-sm" @click="searchOrderFilms">搜索</button>
+                                </div>
+                                <div v-if="orderFilmList.length" class="wb-pick-list">
+                                    <div v-for="f in orderFilmList" :key="f.film_id" class="wb-pick-item"
+                                        :class="{ on: orderSelFilm && String(orderSelFilm.film_id)===String(f.film_id) }"
+                                        @click="orderSelFilm=f">
+                                        《{{ f.title }}》 {{ f.rating }} · ${{ formatMoney(f.rental_rate) }} · 可租 {{ f.available }} 份
+                                    </div>
+                                </div>
+                                <div v-if="orderSelFilm" class="wb-selected">✅ 已选影片：<b>《{{ orderSelFilm.title }}》</b>（${{ formatMoney(orderSelFilm.rental_rate) }}）</div>
+                            </div>
+                        </div>
+                        <div class="da-modal-footer">
+                            <button class="da-btn da-btn-outline" @click="orderVisible=false">取消</button>
+                            <button class="da-btn da-btn-primary" :disabled="ordering || !orderSelCustomer || !orderSelFilm" @click="submitOrder">
+                                <i class="fas fa-spinner fa-spin" v-if="ordering"></i>{{ ordering ? '开单中...' : '确认开单' }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </template>
             <template v-else>
                 <section class="da-db-metrics">
                     <div class="da-metric-card" v-for="m in metricCards" :key="m.key">
@@ -161,6 +341,7 @@
                         </div>
                     </div>
                 </section>
+            </template>
             </template>
         </div>
 
