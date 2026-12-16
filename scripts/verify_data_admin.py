@@ -148,6 +148,21 @@ check("scope 下拉数据接口可用", st == 200 and len(r["data"]["depts"]) ==
 st, r = req("GET", "/data/refs/scope", tokens["sh_sales"])
 check("非 admin 无权拉 scope 下拉", r.get("code") != 200, f"{r}")
 
+print("\n== 6b. 滚动条修复（需求6 · CSS 规则断言） ==")
+# CSS 是静态资源，直接拉取文本
+import urllib.request as _ur
+css = _ur.urlopen(BASE + "/css/data.css").read().decode()
+checks = {
+    "侧栏内部滚动 max-height calc(100vh - 100px)": "calc(100vh - 100px)" in css,
+    "表区纵向滚动 max-height calc(100vh - 240px)": "calc(100vh - 240px)" in css,
+    "表头吸顶 position: sticky": css.count("position: sticky") >= 2,
+    "细窄滚动条 6px": "::-webkit-scrollbar" in css and "6px" in css,
+    "滚动条明暗主题变量": "--da-scroll-thumb" in css and "[data-theme=\"dark\"]" in css,
+    "导航页列表同样规则(.wb-scroll)": ".wb-scroll" in css and "wb-scroll .wb-table thead th" in css,
+}
+for name, okc in checks.items():
+    check(f"滚动条: {name}", okc)
+
 print("\n== 6. 审计落库 ==")
 st, r = req("POST", "/data/actor/rows", tokens["admin"], body={"name": "验收演员"})
 print("   insert actor:", st, r.get("code"))
