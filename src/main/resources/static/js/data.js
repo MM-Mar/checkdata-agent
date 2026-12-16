@@ -331,6 +331,7 @@ createApp({
             }
             isAdmin.value = DA.isAdmin(user);
             await loadOverview();
+            await loadTables();
         });
 
         return {

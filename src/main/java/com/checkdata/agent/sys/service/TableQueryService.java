@@ -282,6 +282,7 @@ public class TableQueryService {
 
     public List<Map<String, Object>> listTables() {
         List<String> visible = visibleTablesForCurrentUser();
+        boolean admin = isAdminRole();
         List<Map<String, Object>> out = new ArrayList<>();
         for (String t : visible) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -289,7 +290,11 @@ public class TableQueryService {
             m.put("label", TABLE_LABELS.getOrDefault(t, t));
             m.put("rows", rowCountCache.getOrDefault(t, 0L));
             m.put("columns", schemaCache.getOrDefault(t, List.of()).size());
-            m.put("canExport", canExport(t));
+            m.put("canQuery", true);
+            m.put("canExport", admin || canExport(t));
+            m.put("canCreate", admin);
+            m.put("canUpdate", admin);
+            m.put("canDelete", admin);
             out.add(m);
         }
         return out;

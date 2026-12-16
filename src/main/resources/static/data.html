@@ -197,7 +197,7 @@
                                 <tr>
                                     <th v-for="col in columns" :key="col.name" :class="{ sensitive: col.sensitive }">
                                         {{ col.label || col.name }}
-                                        <i v-if="col.sensitive" class="fas fa-shield-halved da-col-lock"></i>
+                                        <i v-if="col.sensitive" class="fas fa-shield-halved da-col-lock" title="敏感字段，非管理员已脱敏显示"></i>
                                     </th>
                                     <th v-if="isAdmin" class="da-manage-th-action">操作</th>
                                 </tr>
@@ -211,9 +211,6 @@
                                         <template v-else-if="typeof row[col.name] === 'boolean'">
                                             <span v-if="row[col.name]" class="da-badge da-badge-on">{{ (col.label && col.label.includes('活跃')) ? '活跃' : '是' }}</span>
                                             <span v-else class="da-badge da-badge-off">{{ (col.label && col.label.includes('活跃')) ? '不活跃' : '否' }}</span>
-                                        </template>
-                                        <template v-else-if="col.sensitive && !isAdmin">
-                                            {{ maskVal(row[col.name]) }}
                                         </template>
                                         <template v-else-if="row[col.name] && typeof row[col.name] === 'string' && row[col.name].match(/^\d{4}-\d{2}-\d{2}T/)">{{ row[col.name].replace('T', ' ').slice(0, 16) }}</template>
                                         <template v-else>{{ row[col.name] }}</template>
