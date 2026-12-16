@@ -378,8 +378,39 @@ main@3adac56
 
 ---
 
-## 十二、历史
+## 十二、执行记录（2026-12-16 已全部完成）
+
+| 分支 | Commit | 结果 |
+|------|--------|------|
+| 1 `data-admin-P0-real-fixes` | `648cc6f` | ✅ 已合入 main |
+| 2 `data-admin-P1-scope-consistency` | `b389c1b` | ✅ 已合入 main |
+| 3 `data-admin-P1-data-governance` | `1da0661` | ✅ 已合入 main |
+| 4 `data-admin-data-refresh`（补种，中文内容） | `4872b8d` + 收尾修正 | ✅ 已合入 main |
+| 5 `data-admin-P2-polish` | `da8b8a3` | ✅ 已合入 main |
+| 验收收尾（审计操作人回查/补种方差/verify 脚本） | `17a09be` | ✅ |
+
+**端到端验收**：`scripts/verify_data_admin.py` 18/18 通过（2026-12-16 运行）。
+关键实测数字（补种后）：
+
+- admin：839 客户 / 1,100 影片 / 4,981 库存 / $114,349.56 / 31,644 租赁 / 在租中 446
+- manager(华东)：可见 23,753 笔；employee(sh_sales)：可见 7,893 笔 / 个人营收 $28,347.07
+- market_staff：6 张表，payment.amount 真实金额可见（$4.99 类）
+- 高消费 TOP1：韩娜 $276.15（85 次），金额有真实方差
+- 关键字搜索：中文片名《星河远征》命中 158 行（admin）/ 123 行（manager）
+- 在租行状态："超期 94 天"（2026-09-08 未归还，按当前时间与 film 租赁期计算），历史行全部"已归还"
+- 审计：数据管理台 insert/update/delete/export/import 全部落 sys_audit_log（module=data，操作人可查）
+- 数据补种：15,600 租赁 + 15,600 支付 1:1、4 中文城市、240 中文客户、100 中文影片、60 中文演员、film_text 触发器镜像
+
+**实施中发现并顺带修复的问题**（超出原计划清单）：
+1. 删除按钮 `DA.confirm` 未定义（common.js 无此函数）→ 点击即抛错，改用本地确认弹窗（分支 1）
+2. `enrichRental` 读取不存在的 `rental.rental_duration` 列 → 超期从未真正计算，改为从 film 取（分支 3）
+3. 导入结果前端误判 `data.success`（R 包装为 `code===200`）→ 导入永远提示失败（分支 5）
+4. 补种触发 sakila 日期触发器（`rental_date`/`payment_date` 强制 NOW()）与唯一键碰撞 → 脚本内摘除重建触发器 + 秒级日期偏移（分支 4）
+5. 审计操作人在会话无 username 时记 anonymous → 按 operatorId 回查 sys_user（收尾）
+
+## 十三、历史
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | v1 | 2026-12-16 | 基于真实数据库盘点（14 张表行数/组织/权限矩阵/审计/数据时点）产出 5 分支优化计划 |
+| v2 | 2026-12-16 | 5 分支全部开发合并完成，端到端验收 18/18 通过（含分支 4 中文数据补种） |
