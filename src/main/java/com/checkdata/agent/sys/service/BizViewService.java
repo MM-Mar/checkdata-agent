@@ -581,7 +581,7 @@ public class BizViewService {
                         "COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev " +
                         "FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id " +
                         "JOIN film f ON i.film_id = f.film_id LEFT JOIN payment p ON p.rental_id = r.rental_id " +
-                        "WHERE r.dept_id IN (" + in + ") AND r.rental_id > 16049 " +
+                        "WHERE r.dept_id IN (" + in + ") " +
                         "GROUP BY f.film_id, f.title ORDER BY n DESC LIMIT 5");
         r.put("hotFilms", hot);
 
@@ -724,7 +724,7 @@ public class BizViewService {
                         "JOIN inventory i ON r.inventory_id = i.inventory_id " +
                         "JOIN film_category fc ON fc.film_id = i.film_id " +
                         "JOIN category c ON c.category_id = fc.category_id " +
-                        "WHERE r.dept_id IN (" + in + ") AND r.rental_id > 16049 " +
+                        "WHERE r.dept_id IN (" + in + ") " +
                         "GROUP BY c.category_id, c.name ORDER BY rev DESC");
         double totalRev = rows.stream().mapToDouble(x -> ((java.math.BigDecimal) x.get("rev")).doubleValue()).sum();
         List<Map<String, Object>> out = new ArrayList<>();
@@ -751,7 +751,7 @@ public class BizViewService {
                         "FROM rental r JOIN payment p ON p.rental_id = r.rental_id " +
                         "JOIN inventory i ON r.inventory_id = i.inventory_id " +
                         "JOIN film f ON i.film_id = f.film_id " +
-                        "WHERE " + scopeCond + "r.rental_id > 16049 " +
+                        "WHERE " + scopeCond + "1 = 1 " +
                         "GROUP BY f.rental_rate ORDER BY f.rental_rate");
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {
@@ -791,7 +791,7 @@ public class BizViewService {
                         "FROM rental r JOIN payment p ON p.rental_id = r.rental_id " +
                         "JOIN inventory i ON r.inventory_id = i.inventory_id " +
                         "JOIN film f ON i.film_id = f.film_id " +
-                        "WHERE r.rental_id > 16049 " +
+                        "WHERE 1 = 1 " +
                         "GROUP BY f.film_id, f.title, f.release_year ORDER BY n DESC LIMIT " + n);
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("hotFilms", rows);
@@ -804,7 +804,7 @@ public class BizViewService {
         int p = Math.max(1, page);
         int s = Math.min(Math.max(1, size), 100);
         int offset = (p - 1) * s;
-        long total = jdbc.queryForObject("SELECT COUNT(*) FROM film WHERE film_id > 1000", Long.class);
+        long total = jdbc.queryForObject("SELECT COUNT(*) FROM film", Long.class);
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT f.film_id, f.title, f.rental_rate, " +
                         "(SELECT COUNT(*) FROM inventory i WHERE i.film_id = f.film_id) AS stock, " +
@@ -812,7 +812,7 @@ public class BizViewService {
                         " WHERE i.film_id = f.film_id AND r.return_date IS NULL) AS rented_out, " +
                         "(SELECT COUNT(*) FROM inventory i JOIN rental r ON r.inventory_id = i.inventory_id " +
                         " WHERE i.film_id = f.film_id AND r.rental_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)) AS flow30d " +
-                        "FROM film f WHERE f.film_id > 1000 ORDER BY f.film_id LIMIT " + s + " OFFSET " + offset);
+                        "FROM film f ORDER BY f.film_id LIMIT " + s + " OFFSET " + offset);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -849,7 +849,7 @@ public class BizViewService {
                         "FROM rental r JOIN payment p ON p.rental_id = r.rental_id " +
                         "JOIN inventory i ON r.inventory_id = i.inventory_id " +
                         "JOIN film f ON i.film_id = f.film_id " +
-                        "WHERE r.rental_id > 16049 GROUP BY era ORDER BY n DESC");
+                        "WHERE 1 = 1 GROUP BY era ORDER BY n DESC");
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("eras", rows);
         return r;
