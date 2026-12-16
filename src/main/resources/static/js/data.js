@@ -235,6 +235,61 @@ createApp({
         };
         const tagClass = (tag) => ({ '常客': 'da-badge-on', '活跃': 'da-badge-info', '待唤醒': 'da-badge-off', '普通': 'da-badge-gray' }[tag] || '');
 
+        // ===== MANAGER CONSOLE（经理经营台） =====
+        const isManager = ref(false);
+        const mgrScopes = ref(null);            // { root: {id,name}, children: [{id,name,children:[...]}] }
+        const mgrSelDept = ref(0);              // 0 = 根（大区）
+        const mgrOverview = ref(null);          // { scopeName, scopeDepts, kpi, trend14d, hotFilms, staffRank }
+        const mgrOrders = ref([]);
+        const mgrCustomers = ref({ customers: [], total: 0, page: 1 });
+
+        const loadManagerScopes = async () => {
+            try {
+                const r = await DA.apiGet('/data/biz/manager/scopes');
+                if (r && r.code === 200) mgrScopes.value = r.data;
+            } catch (e) { console.error('scopes fail', e); }
+        };
+        const loadManagerOverview = async () => {
+            try {
+                const params = {};
+                if (mgrSelDept.value > 0) params.deptId = mgrSelDept.value;
+                const r = await DA.apiGet('/data/biz/manager/overview', params);
+                if (r && r.code === 200) mgrOverview.value = r.data;
+            } catch (e) { console.error('mgr overview fail', e); }
+        };
+        const loadManagerOrders = async () => {
+            try {
+                const params = {};
+                if (mgrSelDept.value > 0) params.deptId = mgrSelDept.value;
+                const r = await DA.apiGet('/data/biz/manager/orders', params);
+                if (r && r.code === 200) mgrOrders.value = r.data.orders || [];
+            } catch (e) { console.error('mgr orders fail', e); }
+        };
+        const loadManagerCustomers = async (page = 1) => {
+            try {
+                const params = { page, size: 20 };
+                if (mgrSelDept.value > 0) params.deptId = mgrSelDept.value;
+                const r = await DA.apiGet('/data/biz/manager/customers', params);
+                if (r && r.code === 200) {
+                    mgrCustomers.value = { customers: r.data.customers || [], total: Number(r.data.total) || 0, page };
+                }
+            } catch (e) { console.error('mgr customers fail', e); }
+        };
+        const refreshManager = async () => {
+            await Promise.all([loadManagerOverview(), loadManagerOrders(), loadManagerCustomers(mgrCustomers.value.page || 1)]);
+        };
+        const onManagerScopeChange = async () => {
+            await refreshManager();
+        };
+        const momCls = (v) => v > 0 ? 'da-trend-up' : (v < 0 ? 'da-trend-down' : '');
+        const mgrTrendMax = computed(() => {
+            if (!mgrOverview.value || !mgrOverview.value.trend14d) return 1;
+            let max = 1;
+            mgrOverview.value.trend14d.forEach(d => { const v = Number(d.n); if (v > max) max = v; });
+            return max;
+        });
+        const mgrBarHeight = (v) => v ? Math.max(2, (Number(v) / mgrTrendMax.value) * 100) : 2;
+
         // ===== MANAGE =====
         const tables = ref([]);
         const selectedTable = ref('');
@@ -533,10 +588,16 @@ createApp({
             isAdmin.value = DA.isAdmin(user);
             isEmployee.value = !isAdmin.value && Array.isArray(user.roles)
                 && user.roles.some(r => r && r.code === 'employee');
+            isManager.value = !isAdmin.value && Array.isArray(user.roles)
+                && user.roles.some(r => r && r.code === 'manager');
             if (isAdmin.value) loadScopeRefs();
             await loadOverview();
             await loadTables();
             if (isEmployee.value) await refreshWorkbench();
+            if (isManager.value) {
+                await loadManagerScopes();
+                await refreshManager();
+            }
         });
 
         return {
@@ -556,7 +617,9 @@ createApp({
             refreshWorkbench, loadWorkbenchCustomers, tagClass,
             orderVisible, orderCustomerKw, orderCustomerList, orderSelCustomer,
             orderFilmKw, orderFilmList, orderSelFilm, ordering,
-            searchOrderCustomers, searchOrderFilms, openOrder, submitOrder, markReturn
+            searchOrderCustomers, searchOrderFilms, openOrder, submitOrder, markReturn,
+            isManager, mgrScopes, mgrSelDept, mgrOverview, mgrOrders, mgrCustomers,
+            onManagerScopeChange, loadManagerCustomers, momCls, mgrTrendMax, mgrBarHeight
         };
     }
 }).mount('#da-data-app');

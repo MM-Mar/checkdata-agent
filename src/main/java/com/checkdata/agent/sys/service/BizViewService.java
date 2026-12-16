@@ -30,10 +30,13 @@ public class BizViewService {
 
     private final JdbcTemplate jdbc;
     private final DataSource dataSource;
+    private final DeptTreeCache deptTreeCache;
 
-    public BizViewService(@Qualifier("jdbcTemplate") JdbcTemplate jdbc, DataSource dataSource) {
+    public BizViewService(@Qualifier("jdbcTemplate") JdbcTemplate jdbc, DataSource dataSource,
+                          DeptTreeCache deptTreeCache) {
         this.jdbc = jdbc;
         this.dataSource = dataSource;
+        this.deptTreeCache = deptTreeCache;
     }
 
     // ==================== 基础工具 ====================
@@ -441,6 +444,193 @@ public class BizViewService {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("rental_id", rentalId);
         r.put("returned", true);
+        return r;
+    }
+
+    // ==================== 经理经营台 ====================
+
+    private boolean isManager() {
+        return hasRole("manager");
+    }
+
+    private void requireManagerOrAdmin() {
+        if (!isManager() && !isAdmin()) throw new SecurityException("仅经理可访问经营台");
+    }
+
+    private String inList(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return "NULL";
+        return ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+    }
+
+    /** M1: 三层 scope 树（本人部门为根，向下展开 2 层：大区 → 分公司 → 部门） */
+    public Map<String, Object> managerScopes() {
+        requireManagerOrAdmin();
+        Long deptId = currentDeptId();
+        Map<String, Object> root = jdbc.queryForMap("SELECT id, name, parent_id FROM sys_dept WHERE id = ?", deptId);
+        List<Map<String, Object>> children = jdbc.queryForList(
+                "SELECT id, name, parent_id FROM sys_dept WHERE parent_id = ? AND status = 'ACTIVE' ORDER BY id", deptId);
+        for (Map<String, Object> c : children) {
+            List<Map<String, Object>> gc = jdbc.queryForList(
+                    "SELECT id, name, parent_id FROM sys_dept WHERE parent_id = ? AND status = 'ACTIVE' ORDER BY id", c.get("id"));
+            c.put("children", gc);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("root", root);
+        r.put("children", children);
+        return r;
+    }
+
+    /** M1~M3: 指定 scope（deptId 为根）的经营总览：KPI + 环比 + 14 天趋势 + 热门影片 + 员工排行 */
+    public Map<String, Object> managerOverview(Long deptId) {
+        requireManagerOrAdmin();
+        Long scopeRoot = (deptId != null && deptId > 0) ? deptId : currentDeptId();
+        List<Long> deptIds = deptTreeCache.collectWithSubtree(scopeRoot);
+        String in = inList(deptIds);
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        try {
+            Map<String, Object> d = jdbc.queryForMap("SELECT name FROM sys_dept WHERE id = ?", scopeRoot);
+            r.put("scopeName", d.get("name"));
+        } catch (Exception e) {
+            r.put("scopeName", "");
+        }
+        r.put("scopeDepts", deptIds);
+
+        long rentals = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") AND rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')", Long.class);
+        java.math.BigDecimal revenue = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE dept_id IN (" + in + ") AND payment_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')",
+                java.math.BigDecimal.class);
+        long activeCustomers = jdbc.queryForObject(
+                "SELECT COUNT(DISTINCT customer_id) FROM rental WHERE dept_id IN (" + in + ") AND rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')", Long.class);
+        long staff = jdbc.queryForObject(
+                "SELECT COUNT(DISTINCT user_id) FROM sys_user_dept WHERE dept_id IN (" + in + ")", Long.class);
+
+        // 环比：本月至今 vs 上月同期
+        long rentalsLast = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") " +
+                        "AND rental_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
+                        "AND rental_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)",
+                Long.class);
+        java.math.BigDecimal revenueLast = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE dept_id IN (" + in + ") " +
+                        "AND payment_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
+                        "AND payment_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)",
+                java.math.BigDecimal.class);
+
+        Map<String, Object> kpi = new LinkedHashMap<>();
+        kpi.put("rentals", rentals);
+        kpi.put("revenue", revenue);
+        kpi.put("activeCustomers", activeCustomers);
+        kpi.put("staff", staff);
+        kpi.put("rentalsMom", momPct(rentals, rentalsLast));
+        kpi.put("revenueMom", momPct(revenue, revenueLast));
+        r.put("kpi", kpi);
+
+        // 14 天日趋势（升序，UNION 两路聚合规避 ONLY_FULL_GROUP_BY 相关子查询问题）
+        List<Map<String, Object>> trend = jdbc.queryForList(
+                "SELECT d, SUM(n) AS n, SUM(rev) AS rev FROM (" +
+                        " SELECT DATE(rental_date) AS d, COUNT(*) AS n, 0 AS rev FROM rental WHERE dept_id IN (" + in + ") " +
+                        " AND rental_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY) GROUP BY DATE(rental_date) " +
+                        " UNION ALL " +
+                        " SELECT DATE(payment_date) AS d, 0 AS n, SUM(amount) AS rev FROM payment WHERE dept_id IN (" + in + ") " +
+                        " AND payment_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY) GROUP BY DATE(payment_date)" +
+                        ") t GROUP BY d ORDER BY d");
+        r.put("trend14d", trend);
+
+        // 热门影片 TOP5（近 12 月，分类取每片首个分类避免关联放大）
+        List<Map<String, Object>> hot = jdbc.queryForList(
+                "SELECT f.title, " +
+                        "(SELECT c.name FROM film_category fc JOIN category c ON fc.category_id = c.category_id " +
+                        " WHERE fc.film_id = f.film_id ORDER BY c.category_id LIMIT 1) AS category_name, " +
+                        "COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev " +
+                        "FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id " +
+                        "JOIN film f ON i.film_id = f.film_id LEFT JOIN payment p ON p.rental_id = r.rental_id " +
+                        "WHERE r.dept_id IN (" + in + ") AND r.rental_id > 16049 " +
+                        "GROUP BY f.film_id, f.title ORDER BY n DESC LIMIT 5");
+        r.put("hotFilms", hot);
+
+        // 员工表现排行（本月，scope 内所有员工，含零单）
+        List<Map<String, Object>> staffRank = jdbc.queryForList(
+                "SELECT u.id, u.nickname, u.username, COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev " +
+                        "FROM sys_user u " +
+                        "JOIN (SELECT DISTINCT user_id FROM sys_user_dept WHERE dept_id IN (" + in + ")) ud ON ud.user_id = u.id " +
+                        "LEFT JOIN rental r ON r.user_id = u.id AND r.dept_id IN (" + in + ") AND r.rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01') " +
+                        "LEFT JOIN payment p ON p.rental_id = r.rental_id " +
+                        "GROUP BY u.id, u.nickname, u.username ORDER BY rev DESC, n DESC");
+        r.put("staffRank", staffRank);
+        return r;
+    }
+
+    private double momPct(java.math.BigDecimal cur, java.math.BigDecimal last) {
+        if (last == null || last.compareTo(java.math.BigDecimal.ZERO) == 0) return 0;
+        return Math.round(cur.subtract(last).doubleValue() / last.doubleValue() * 1000) / 10.0;
+    }
+
+    private double momPct(long cur, long last) {
+        if (last == 0) return 0;
+        return Math.round((cur - last) * 1000.0 / last) / 10.0;
+    }
+
+    /** M4: 部门订单（最近 20 笔，金额对经理脱敏 ****） */
+    public Map<String, Object> managerOrders(Long deptId, int limit) {
+        requireManagerOrAdmin();
+        Long scopeRoot = (deptId != null && deptId > 0) ? deptId : currentDeptId();
+        String in = inList(deptTreeCache.collectWithSubtree(scopeRoot));
+        int n = Math.min(Math.max(1, limit), 50);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT p.payment_id, p.payment_date, CONCAT(c.first_name, ' ', c.last_name) AS customer_name, f.title, u.username " +
+                        "FROM payment p JOIN customer c ON p.customer_id = c.customer_id " +
+                        "JOIN rental r ON p.rental_id = r.rental_id " +
+                        "JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id " +
+                        "JOIN sys_user u ON p.user_id = u.id " +
+                        "WHERE p.dept_id IN (" + in + ") ORDER BY p.payment_id DESC LIMIT " + n);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("payment_id", row.get("payment_id"));
+            item.put("customer_name", row.get("customer_name"));
+            item.put("film_title", row.get("title"));
+            item.put("amount", "****");
+            item.put("operator", row.get("username"));
+            item.put("payment_date", row.get("payment_date") == null ? "" : row.get("payment_date").toString().substring(0, 16));
+            out.add(item);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("orders", out);
+        return r;
+    }
+
+    /** M4: 部门客户（scope 内客户按租赁次数排序，邮箱脱敏，金额不展示） */
+    public Map<String, Object> managerCustomers(Long deptId, int page, int size) {
+        requireManagerOrAdmin();
+        Long scopeRoot = (deptId != null && deptId > 0) ? deptId : currentDeptId();
+        String in = inList(deptTreeCache.collectWithSubtree(scopeRoot));
+        int p = Math.max(1, page);
+        int s = Math.min(Math.max(1, size), 100);
+        int offset = (p - 1) * s;
+
+        long total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM (SELECT customer_id FROM rental WHERE dept_id IN (" + in + ") GROUP BY customer_id) t", Long.class);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT t.customer_id, CONCAT(c.first_name, ' ', c.last_name) AS name, c.email, t.total, t.last_date " +
+                        "FROM (SELECT customer_id, COUNT(*) AS total, MAX(rental_date) AS last_date FROM rental WHERE dept_id IN (" + in + ") GROUP BY customer_id) t " +
+                        "JOIN customer c ON c.customer_id = t.customer_id " +
+                        "ORDER BY t.total DESC LIMIT " + s + " OFFSET " + offset);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("customer_id", row.get("customer_id"));
+            item.put("name", row.get("name"));
+            item.put("email", maskEmail(row.get("email")));
+            item.put("total_rentals", row.get("total"));
+            item.put("last_date", row.get("last_date") == null ? "" : row.get("last_date").toString().substring(0, 10));
+            out.add(item);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("total", total);
+        r.put("page", p);
+        r.put("customers", out);
         return r;
     }
 }

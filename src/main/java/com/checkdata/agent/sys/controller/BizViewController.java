@@ -110,6 +110,57 @@ public class BizViewController {
         }
     }
 
+    // ==================== 经理经营台 ====================
+
+    @GetMapping("/manager/scopes")
+    public R<Map<String, Object>> managerScopes() {
+        try {
+            return R.ok(bizViewService.managerScopes());
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    @GetMapping("/manager/overview")
+    public R<Map<String, Object>> managerOverview(@RequestParam(required = false) Long deptId) {
+        try {
+            return R.ok(bizViewService.managerOverview(deptId));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    @GetMapping("/manager/orders")
+    public R<Map<String, Object>> managerOrders(
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(defaultValue = "20") int limit) {
+        try {
+            return R.ok(bizViewService.managerOrders(deptId, limit));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    @GetMapping("/manager/customers")
+    public R<Map<String, Object>> managerCustomers(
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        try {
+            return R.ok(bizViewService.managerCustomers(deptId, page, size));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
     private Long toLong(Object v) {
         if (v == null) return null;
         if (v instanceof Number n) return n.longValue();
