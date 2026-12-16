@@ -29,3 +29,6 @@ CLAUDE.md
 .env.local
 .env.*
 !.env.example
+# 测试脚本产生的临时登录响应（含会话 token）
+admin_login.json
+*_login.json
