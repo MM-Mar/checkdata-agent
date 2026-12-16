@@ -64,8 +64,8 @@ SELECT n,
            ELSE ST_GeomFromText(CONCAT('POINT(', 113.2644 + MOD(n, 100) * 0.001, ' ', 23.1291 + MOD(n * 7, 100) * 0.001, ')')) END
 FROM seq;
 
--- ---------- 5. 客户 80（中文姓名：20 姓 × 4 名，每城市 20 人，约 1/20 停用） ----------
-INSERT INTO customer (customer_id, first_name, last_name, email, address_id, active, create_date)
+-- ---------- 5. 客户 80（中文姓名单字段：20 姓 × 4 名，每城市 20 人，约 1/20 停用） ----------
+INSERT INTO customer (customer_id, name, email, address_id, active, create_date)
 WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM seq WHERE n < 80),
 surnames AS (SELECT ROW_NUMBER() OVER () AS r, s FROM (
     VALUES ROW('王'), ROW('李'), ROW('张'), ROW('刘'), ROW('陈'), ROW('杨'), ROW('黄'), ROW('赵'),
@@ -74,8 +74,7 @@ surnames AS (SELECT ROW_NUMBER() OVER () AS r, s FROM (
 given AS (SELECT ROW_NUMBER() OVER () AS r, g FROM (
     VALUES ROW('伟'), ROW('娜'), ROW('敏'), ROW('洋')) AS v(g))
 SELECT n,
-       g.g,
-       s.s,
+       CONCAT(s.s, g.g),
        CONCAT('kehu', n, '@huaying.com.cn'),
        n,
        IF(MOD(n, 20) = 0, 0, 1),
@@ -117,16 +116,16 @@ ROW(31,'暗涌'), ROW(32,'白鹭洲'), ROW(33,'湖畔诗人'), ROW(34,'铁马冰
 ROW(36,'极昼'), ROW(37,'半城烟雨'), ROW(38,'少年游'), ROW(39,'星落平原'), ROW(40,'沙海驼铃')
 ) AS v(n, t);
 
--- ---------- 7. 演员 30（中文姓名） ----------
-INSERT INTO actor (actor_id, first_name, last_name)
-SELECT 200 + n, fn, ln FROM (VALUES
-ROW(1,'明远','陈'), ROW(2,'婉清','苏'), ROW(3,'浩然','林'), ROW(4,'雨桐','周'), ROW(5,'凯文','郑'),
-ROW(6,'雪莉','吴'), ROW(7,'志强','黄'), ROW(8,'梦洁','徐'), ROW(9,'立群','孙'), ROW(10,'晓芸','朱'),
-ROW(11,'俊杰','胡'), ROW(12,'晨曦','高'), ROW(13,'紫萱','罗'), ROW(14,'永康','梁'), ROW(15,'佳音','宋'),
-ROW(16,'志豪','唐'), ROW(17,'雅静','冯'), ROW(18,'建华','董'), ROW(19,'文轩','萧'), ROW(20,'思远','程'),
-ROW(21,'若曦','沈'), ROW(22,'立诚','金'), ROW(23,'子萱','魏'), ROW(24,'云帆','蒋'), ROW(25,'沐晴','韩'),
-ROW(26,'少华','秦'), ROW(27,'诺言','许'), ROW(28,'雨欣','田'), ROW(29,'星辰','夏'), ROW(30,'亦可','陆')
-) AS v(n, fn, ln);
+-- ---------- 7. 演员 30（中文姓名单字段） ----------
+INSERT INTO actor (actor_id, name)
+SELECT 200 + n, nm FROM (VALUES
+ROW(1,'陈明远'), ROW(2,'苏婉清'), ROW(3,'林浩然'), ROW(4,'周雨桐'), ROW(5,'郑凯文'),
+ROW(6,'吴雪莉'), ROW(7,'黄志强'), ROW(8,'徐梦洁'), ROW(9,'孙立群'), ROW(10,'朱晓芸'),
+ROW(11,'胡俊杰'), ROW(12,'高晨曦'), ROW(13,'罗紫萱'), ROW(14,'梁永康'), ROW(15,'宋佳音'),
+ROW(16,'唐志豪'), ROW(17,'冯雅静'), ROW(18,'董建华'), ROW(19,'萧文轩'), ROW(20,'程思远'),
+ROW(21,'沈若曦'), ROW(22,'金立诚'), ROW(23,'魏子萱'), ROW(24,'蒋云帆'), ROW(25,'韩沐晴'),
+ROW(26,'秦少华'), ROW(27,'许诺言'), ROW(28,'田雨欣'), ROW(29,'夏星辰'), ROW(30,'陆亦可')
+) AS v(n, nm);
 
 -- ---------- 8. film_actor 120（每片 3 名演员，片内不重复） ----------
 INSERT INTO film_actor (actor_id, film_id)

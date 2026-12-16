@@ -136,7 +136,7 @@ st, r = req("GET", "/data/refs/scope", tokens["sh_sales"])
 check("非 admin 无权拉 scope 下拉", r.get("code") != 200, f"{r}")
 
 print("\n== 6. 审计落库 ==")
-st, r = req("POST", "/data/actor/rows", tokens["admin"], body={"first_name": "验收", "last_name": "演员"})
+st, r = req("POST", "/data/actor/rows", tokens["admin"], body={"name": "验收演员"})
 print("   insert actor:", st, r.get("code"))
 import subprocess
 audit = subprocess.run(

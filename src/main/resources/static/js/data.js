@@ -90,16 +90,11 @@ createApp({
                         snapshotDate: d.snapshotDate || '',
                         ratingDistribution: d.ratingDistribution || [],
                         topFilms: (d.topFilms || []).map(x => ({ title: x.title, rental_count: x.rentals || x.rental_count })),
-                        topCustomers: (d.topCustomers || []).map(x => {
-                            const name = x.name || '';
-                            const parts = name.split(' ');
-                            return {
-                                first_name: parts[0] || '',
-                                last_name: parts.slice(1).join(' ') || '',
-                                total_spent: x.total_spent != null ? x.total_spent : (x.rentals || 0),
-                                rental_count: x.rentals != null ? Number(x.rentals) : 0,
-                            };
-                        }),
+                        topCustomers: (d.topCustomers || []).map(x => ({
+                            name: x.name || '',
+                            total_spent: x.total_spent != null ? x.total_spent : (x.rentals || 0),
+                            rental_count: x.rentals != null ? Number(x.rentals) : 0,
+                        })),
                         activeStats: d.activeStats ? {
                             active: Number(d.activeStats.active) || 0,
                             inactive: Number(d.activeStats.inactive) || 0,
@@ -175,7 +170,7 @@ createApp({
                 if (r && r.code === 200) {
                     orderCustomerList.value = (r.data.rows || []).map(x => ({
                         customer_id: x.customer_id,
-                        name: [x.first_name, x.last_name].filter(Boolean).join(' '),
+                        name: x.name || '',
                         city: x.city || '',
                     }));
                 }

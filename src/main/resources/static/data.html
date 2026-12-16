@@ -587,9 +587,9 @@
                         <div class="da-panel-title"><i class="fas fa-crown"></i> 高消费客户 TOP 5</div>
                         <div class="da-panel-body">
                             <div v-if="overview.topCustomers && overview.topCustomers.length" class="da-rank-list">
-                                <div v-for="(c, i) in overview.topCustomers" :key="c.first_name + c.last_name" class="da-rank-row">
+                                <div v-for="(c, i) in overview.topCustomers" :key="c.name + i" class="da-rank-row">
                                     <span class="da-rank-num" :class="'rank-'+(i+1)">{{ i+1 }}</span>
-                                    <span class="da-rank-name">{{ c.first_name }} {{ c.last_name }}</span>
+                                    <span class="da-rank-name">{{ c.name }}</span>
                                     <span class="da-rank-count"><i class="fas fa-coins"></i> $ {{ formatMoney(c.total_spent) }}<span class="da-rank-sub"> · {{ c.rental_count }} 次</span></span>
                                 </div>
                             </div>

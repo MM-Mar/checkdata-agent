@@ -162,7 +162,7 @@ public class BizViewService {
 
         List<Map<String, Object>> rentals = jdbc.queryForList(
                 "SELECT r.rental_id, r.rental_date, r.return_date, c.customer_id, " +
-                        "CONCAT(c.first_name, ' ', c.last_name) AS customer_name, f.title, f.rental_duration " +
+                        "c.name AS customer_name, f.title, f.rental_duration " +
                         "FROM rental r JOIN customer c ON r.customer_id = c.customer_id " +
                         "JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id " +
                         "WHERE r.user_id = ? ORDER BY r.rental_id DESC LIMIT 20", uid);
@@ -192,7 +192,7 @@ public class BizViewService {
         r.put("recentRentals", rentalList);
 
         List<Map<String, Object>> pays = jdbc.queryForList(
-                "SELECT p.payment_id, p.amount, p.payment_date, CONCAT(c.first_name, ' ', c.last_name) AS customer_name, f.title " +
+                "SELECT p.payment_id, p.amount, p.payment_date, c.name AS customer_name, f.title " +
                         "FROM payment p JOIN customer c ON p.customer_id = c.customer_id " +
                         "JOIN rental rr ON p.rental_id = rr.rental_id " +
                         "JOIN inventory i ON rr.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id " +
@@ -217,7 +217,7 @@ public class BizViewService {
         Long uid = currentUserId();
 
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT r.rental_id, r.rental_date, CONCAT(c.first_name, ' ', c.last_name) AS customer_name, " +
+                "SELECT r.rental_id, r.rental_date, c.name AS customer_name, " +
                         "f.title, DATEDIFF(NOW(), DATE_ADD(r.rental_date, INTERVAL f.rental_duration DAY)) AS overdue_days " +
                         "FROM rental r JOIN customer c ON r.customer_id = c.customer_id " +
                         "JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id " +
@@ -266,7 +266,7 @@ public class BizViewService {
         }
 
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT t.customer_id, CONCAT(c.first_name, ' ', c.last_name) AS name, c.email, " +
+                "SELECT t.customer_id, c.name, c.email, " +
                         "t.total, t.last_date, t.recent90 " +
                         "FROM (SELECT customer_id, COUNT(*) AS total, MAX(rental_date) AS last_date, " +
                         "      SUM(rental_date >= DATE_SUB(NOW(), INTERVAL 90 DAY)) AS recent90 " +
@@ -432,7 +432,7 @@ public class BizViewService {
         }
 
         String customerName = jdbc.queryForObject(
-                "SELECT CONCAT(first_name, ' ', last_name) FROM customer WHERE customer_id = ?", String.class, customerId);
+                "SELECT name FROM customer WHERE customer_id = ?", String.class, customerId);
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("rental_id", rentalId);
         r.put("payment_id", paymentId);
@@ -605,7 +605,7 @@ public class BizViewService {
         String in = inList(deptTreeCache.collectWithSubtree(scopeRoot));
         int n = Math.min(Math.max(1, limit), 50);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT p.payment_id, p.payment_date, CONCAT(c.first_name, ' ', c.last_name) AS customer_name, f.title, u.username " +
+                "SELECT p.payment_id, p.payment_date, c.name AS customer_name, f.title, u.username " +
                         "FROM payment p JOIN customer c ON p.customer_id = c.customer_id " +
                         "JOIN rental r ON p.rental_id = r.rental_id " +
                         "JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id " +
@@ -639,7 +639,7 @@ public class BizViewService {
         long total = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM (SELECT customer_id FROM rental WHERE dept_id IN (" + in + ") GROUP BY customer_id) t", Long.class);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT t.customer_id, CONCAT(c.first_name, ' ', c.last_name) AS name, c.email, t.total, t.last_date, t.recent90 " +
+                "SELECT t.customer_id, c.name, c.email, t.total, t.last_date, t.recent90 " +
                         "FROM (SELECT customer_id, COUNT(*) AS total, MAX(rental_date) AS last_date, " +
                         "      SUM(rental_date >= DATE_SUB(NOW(), INTERVAL 90 DAY)) AS recent90 " +
                         "      FROM rental WHERE dept_id IN (" + in + ") GROUP BY customer_id) t " +

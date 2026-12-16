@@ -97,7 +97,7 @@ check("有可租影片可选", film_id is not None)
 
 st, r = req("GET", "/data/customer/rows?page=1&size=3&keyword=" + urllib.parse.quote("王"), emp)
 cust_rows = r["data"]["rows"]
-print(f"   customer search: {[(x.get('first_name'), x.get('last_name')) for x in cust_rows]}")
+print(f"   customer search: {[x.get('name') for x in cust_rows]}")
 check("客户搜索命中", len(cust_rows) > 0)
 cust_id = num(cust_rows[0]["customer_id"]) if cust_rows else None
 

@@ -65,7 +65,7 @@ public class TableQueryService {
 
     private static final Map<String, Map<String, String>> COLUMN_LABELS = Map.ofEntries(
             Map.entry("actor", Map.ofEntries(
-                    Map.entry("actor_id", "演员编号"), Map.entry("first_name", "姓"), Map.entry("last_name", "名"),
+                    Map.entry("actor_id", "演员编号"), Map.entry("name", "姓名"),
                     Map.entry("last_update", "更新时间")
             )),
             Map.entry("address", Map.ofEntries(
@@ -84,8 +84,7 @@ public class TableQueryService {
                     Map.entry("country_id", "国家编号"), Map.entry("country", "国家名称"), Map.entry("last_update", "更新时间")
             )),
             Map.entry("customer", Map.ofEntries(
-                    Map.entry("customer_id", "客户编号"),
-                    Map.entry("first_name", "姓"), Map.entry("last_name", "名"),
+                    Map.entry("customer_id", "客户编号"), Map.entry("name", "姓名"),
                     Map.entry("email", "邮箱"), Map.entry("address_id", "地址编号"),
                     Map.entry("active", "活跃状态"), Map.entry("create_date", "创建时间"),
                     Map.entry("last_update", "更新时间")
@@ -138,10 +137,10 @@ public class TableQueryService {
     private static final Map<String, Set<String>> BUSINESS_VIEW_FIELDS = Map.ofEntries(
             Map.entry("film", Set.of("film_id", "title", "description", "release_year", "rating", "length", "rental_rate", "stock_count")),
             Map.entry("rental", Set.of("rental_id", "customer_id", "customer_name", "inventory_id", "film_title", "rental_date", "return_date", "status", "overdue_days")),
-            Map.entry("customer", Set.of("customer_id", "address_id", "first_name", "last_name", "email", "active", "city")),
+            Map.entry("customer", Set.of("customer_id", "address_id", "name", "email", "active", "city")),
             Map.entry("payment", Set.of("payment_id", "customer_id", "customer_name", "amount", "payment_date", "film_title")),
             Map.entry("inventory", Set.of("inventory_id", "film_id", "film_title", "store_id")),
-            Map.entry("actor", Set.of("actor_id", "first_name", "last_name")),
+            Map.entry("actor", Set.of("actor_id", "name")),
             Map.entry("address", Set.of("address_id", "address", "district", "city_id", "city", "phone")),
             Map.entry("city", Set.of("city_id", "city", "country_id")),
             Map.entry("country", Set.of("country_id", "country")),
@@ -150,8 +149,7 @@ public class TableQueryService {
             Map.entry("film_actor", Set.of("actor_id", "film_id")),
             Map.entry("film_category", Set.of("film_id", "category_id")),
             Map.entry("film_text", Set.of("film_id", "title", "description")),
-            Map.entry("store", Set.of("store_id", "address_id")),
-            Map.entry("staff", Set.of("staff_id", "first_name", "last_name", "store_id", "active"))
+            Map.entry("store", Set.of("store_id", "address_id"))
     );
 
     private static final Map<String, String> ENRICH_COLUMN_LABELS = Map.ofEntries(
@@ -169,10 +167,10 @@ public class TableQueryService {
      */
     private static final Map<String, Map<String, String>> ENRICH_KEYWORD_CONDITIONS = Map.ofEntries(
             Map.entry("payment", Map.ofEntries(
-                    Map.entry("customer_id", "SELECT customer_id FROM customer WHERE CONCAT(first_name, ' ', last_name) LIKE ?"),
+                    Map.entry("customer_id", "SELECT customer_id FROM customer WHERE name LIKE ?"),
                     Map.entry("rental_id", "SELECT r.rental_id FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id WHERE f.title LIKE ?"))),
             Map.entry("rental", Map.ofEntries(
-                    Map.entry("customer_id", "SELECT customer_id FROM customer WHERE CONCAT(first_name, ' ', last_name) LIKE ?"),
+                    Map.entry("customer_id", "SELECT customer_id FROM customer WHERE name LIKE ?"),
                     Map.entry("inventory_id", "SELECT i.inventory_id FROM inventory i JOIN film f ON i.film_id = f.film_id WHERE f.title LIKE ?"))),
             Map.entry("customer", Map.ofEntries(
                     Map.entry("address_id", "SELECT a.address_id FROM address a JOIN city c ON a.city_id = c.city_id WHERE c.city LIKE ?"))),
@@ -588,10 +586,10 @@ public class TableQueryService {
             try {
                 String ph = String.join(",", java.util.Collections.nCopies(customerIds.size(), "?"));
                 List<Map<String, Object>> custRows = jdbc.queryForList(
-                    "SELECT customer_id, first_name, last_name FROM customer WHERE customer_id IN (" + ph + ")",
+                    "SELECT customer_id, name FROM customer WHERE customer_id IN (" + ph + ")",
                     customerIds.toArray());
                 for (Map<String, Object> cr : custRows) {
-                    custMap.put(cr.get("customer_id"), cr.get("first_name") + " " + cr.get("last_name"));
+                    custMap.put(cr.get("customer_id"), String.valueOf(cr.get("name")));
                 }
             } catch (Exception ignore) {}
         }
@@ -690,10 +688,10 @@ public class TableQueryService {
             try {
                 String ph = String.join(",", java.util.Collections.nCopies(customerIds.size(), "?"));
                 List<Map<String, Object>> custRows = jdbc.queryForList(
-                    "SELECT customer_id, first_name, last_name FROM customer WHERE customer_id IN (" + ph + ")",
+                    "SELECT customer_id, name FROM customer WHERE customer_id IN (" + ph + ")",
                     customerIds.toArray());
                 for (Map<String, Object> cr : custRows) {
-                    custMap.put(cr.get("customer_id"), cr.get("first_name") + " " + cr.get("last_name"));
+                    custMap.put(cr.get("customer_id"), String.valueOf(cr.get("name")));
                 }
             } catch (Exception ignore) {}
         }
@@ -1321,7 +1319,7 @@ public class TableQueryService {
         } catch (Exception e) { r.put("topFilms", List.of()); }
 
         try {
-            String topCustsSql = "SELECT c.first_name, c.last_name, SUM(p.amount) AS total_spent, COUNT(r.rental_id) AS rentals " +
+            String topCustsSql = "SELECT c.name, SUM(p.amount) AS total_spent, COUNT(r.rental_id) AS rentals " +
                     "FROM customer c JOIN rental r ON c.customer_id=r.customer_id " +
                     "JOIN payment p ON p.rental_id=r.rental_id " +
                     "GROUP BY c.customer_id ORDER BY total_spent DESC LIMIT 5";
@@ -1329,9 +1327,7 @@ public class TableQueryService {
             List<Map<String, Object>> custList = new ArrayList<>();
             for (Map<String, Object> tc : topCusts) {
                 Map<String, Object> item = new LinkedHashMap<>();
-                String fn = String.valueOf(tc.get("first_name"));
-                String ln = String.valueOf(tc.get("last_name"));
-                item.put("name", fn + " " + ln);
+                item.put("name", String.valueOf(tc.get("name")));
                 item.put("total_spent", tc.get("total_spent"));
                 item.put("rentals", ((Number) tc.get("rentals")).intValue());
                 custList.add(item);
