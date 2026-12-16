@@ -967,3 +967,50 @@
     border-color: #3b82f6;
     background: #f0f4ff;
 }
+
+/* ===== 员工工作台 5 导航页 + 经理经营台（管理台精修 2026-12-17） ===== */
+.wb-nav { display: flex; gap: 4px; margin: 14px 0 10px; border-bottom: 2px solid var(--da-border); }
+.wb-nav-btn {
+    position: relative; display: inline-flex; align-items: center; gap: 6px;
+    padding: 9px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+    border: none; background: transparent; color: var(--da-text-secondary);
+    border-bottom: 2px solid transparent; margin-bottom: -2px;
+}
+.wb-nav-btn:hover { color: #3b82f6; }
+.wb-nav-btn.on { color: #3b82f6; border-bottom-color: #3b82f6; }
+.wb-nav-badge {
+    min-width: 18px; height: 18px; line-height: 18px; text-align: center;
+    border-radius: 9px; background: #ef4444; color: #fff; font-size: 11px; padding: 0 5px;
+}
+.wb-nav-badge-info { background: #3b82f6; }
+.wb-page { margin-bottom: 16px; }
+.wb-table-hover tbody tr { cursor: pointer; transition: background 0.12s ease; }
+.wb-table-hover tbody tr:hover { background: #f0f4ff; }
+.wb-row-cancelled td { color: var(--da-text-tertiary); text-decoration: line-through; background: #f9fafb; }
+.wb-hot { font-size: 12px; margin-left: 4px; }
+.wb-avatar {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 50%; margin-right: 8px;
+    background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; font-size: 13px; font-weight: 600;
+}
+.wb-films-search { display: inline-flex; gap: 6px; margin-left: 12px; align-items: center; }
+.wb-films-search .da-manage-search { width: 180px; }
+.wb-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-bottom: 14px; }
+.wb-detail-item { font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.wb-detail-label { font-size: 11px; color: var(--da-text-tertiary); }
+.wb-detail-sub { font-size: 12px; font-weight: 600; color: var(--da-text-secondary); margin: 10px 0 6px; }
+.wb-cancelled .wb-detail-label, .wb-cancelled { opacity: 0.75; }
+.wb-cancel-hint { font-size: 12px; color: var(--da-text-tertiary); }
+.wb-cust-card { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.wb-cust-avatar {
+    width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; font-size: 22px; font-weight: 700;
+}
+.wb-cust-name { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.wb-cust-meta { font-size: 12.5px; color: var(--da-text-secondary); margin-top: 4px; }
+.wb-film-card-title { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+.wb-film-card-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.wb-film-desc { font-size: 13px; line-height: 1.7; color: var(--da-text-secondary); margin-bottom: 12px; }
+.wb-reg-hint { font-size: 12px; color: var(--da-text-tertiary); margin-top: 8px; line-height: 1.6; }
+.wb-pick-main { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.wb-pick-sub { font-size: 12px; color: var(--da-text-secondary); margin-top: 3px; }

@@ -117,6 +117,7 @@ public class TableQueryService {
                     Map.entry("payment_id", "支付编号"), Map.entry("customer_id", "客户编号"),
                     Map.entry("rental_id", "租赁编号"),
                     Map.entry("amount", "金额"), Map.entry("payment_date", "支付时间"),
+                    Map.entry("cancelled", "作废标记"),
                     Map.entry("user_id", "操作人"), Map.entry("dept_id", "所属部门"),
                     Map.entry("last_update", "更新时间")
             )),
@@ -124,6 +125,7 @@ public class TableQueryService {
                     Map.entry("rental_id", "租赁编号"), Map.entry("rental_date", "租赁时间"),
                     Map.entry("inventory_id", "库存编号"), Map.entry("customer_id", "客户编号"),
                     Map.entry("return_date", "归还时间"),
+                    Map.entry("cancelled", "作废标记"),
                     Map.entry("user_id", "操作人"), Map.entry("dept_id", "所属部门"),
                     Map.entry("last_update", "更新时间")
             ))
@@ -1252,16 +1254,17 @@ public class TableQueryService {
         catch (Exception e) { r.put("films", 0L); }
         try { r.put("inventory", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM inventory"), Long.class)); }
         catch (Exception e) { r.put("inventory", 0L); }
-        try { r.put("totalRevenue", jdbc.queryForObject(rewriteWithScope("SELECT COALESCE(SUM(amount),0) FROM payment"), java.math.BigDecimal.class)); }
+        // 统计口径排除作废单（cancelled=1）
+        try { r.put("totalRevenue", jdbc.queryForObject(rewriteWithScope("SELECT COALESCE(SUM(amount),0) FROM payment WHERE cancelled = 0"), java.math.BigDecimal.class)); }
         catch (Exception e) { r.put("totalRevenue", java.math.BigDecimal.ZERO); }
-        try { r.put("rentals", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM rental"), Long.class)); }
+        try { r.put("rentals", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM rental WHERE cancelled = 0"), Long.class)); }
         catch (Exception e) { r.put("rentals", 0L); }
-        try { r.put("activeRentals", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM rental WHERE return_date IS NULL"), Long.class)); }
+        try { r.put("activeRentals", jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM rental WHERE return_date IS NULL AND cancelled = 0"), Long.class)); }
         catch (Exception e) { r.put("activeRentals", 0L); }
 
         try {
             // 数据期最后 12 个月（升序展示），口径随真实数据期而非"近30天"
-            String sql = "SELECT * FROM (SELECT DATE_FORMAT(payment_date, '%Y-%m') AS m, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev FROM payment GROUP BY m ORDER BY m DESC LIMIT 12) t ORDER BY m ASC";
+            String sql = "SELECT * FROM (SELECT DATE_FORMAT(payment_date, '%Y-%m') AS m, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev FROM payment WHERE cancelled = 0 GROUP BY m ORDER BY m DESC LIMIT 12) t ORDER BY m ASC";
             List<Map<String, Object>> trends = jdbc.queryForList(rewriteWithScope(sql));
             List<Map<String, Object>> trendList = new ArrayList<>();
             for (Map<String, Object> t : trends) {
@@ -1301,7 +1304,7 @@ public class TableQueryService {
         } catch (Exception e) { r.put("ratingDistribution", List.of()); }
 
         try {
-            String topFilmsSql = "SELECT f.title, COUNT(r.rental_id) AS rentals FROM film f JOIN inventory i ON f.film_id=i.film_id JOIN rental r ON i.inventory_id=r.inventory_id GROUP BY f.film_id ORDER BY rentals DESC LIMIT 10";
+            String topFilmsSql = "SELECT f.title, COUNT(r.rental_id) AS rentals FROM film f JOIN inventory i ON f.film_id=i.film_id JOIN rental r ON i.inventory_id=r.inventory_id AND r.cancelled = 0 GROUP BY f.film_id ORDER BY rentals DESC LIMIT 10";
             List<Map<String, Object>> topFilms = jdbc.queryForList(rewriteWithScope(topFilmsSql));
             List<Map<String, Object>> filmList = new ArrayList<>();
             for (Map<String, Object> tf : topFilms) {
@@ -1315,8 +1318,8 @@ public class TableQueryService {
 
         try {
             String topCustsSql = "SELECT c.name, SUM(p.amount) AS total_spent, COUNT(r.rental_id) AS rentals " +
-                    "FROM customer c JOIN rental r ON c.customer_id=r.customer_id " +
-                    "JOIN payment p ON p.rental_id=r.rental_id " +
+                    "FROM customer c JOIN rental r ON c.customer_id=r.customer_id AND r.cancelled = 0 " +
+                    "JOIN payment p ON p.rental_id=r.rental_id AND p.cancelled = 0 " +
                     "GROUP BY c.customer_id ORDER BY total_spent DESC LIMIT 5";
             List<Map<String, Object>> topCusts = jdbc.queryForList(rewriteWithScope(topCustsSql));
             List<Map<String, Object>> custList = new ArrayList<>();
