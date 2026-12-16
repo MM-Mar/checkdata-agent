@@ -58,19 +58,19 @@ print(f"   kpi={d['kpi']}")
 print(f"   trend14d first/last={d['trend14d'][:2] if d['trend14d'] else None} ... {d['trend14d'][-1] if d['trend14d'] else None}")
 print(f"   hotFilms={d['hotFilms']}")
 print(f"   staffRank={d['staffRank']}")
-check("KPI 本月租赁≈432（163+141+128）", 380 <= num(d["kpi"]["rentals"]) <= 500, f"got {d['kpi']['rentals']}")
-check("KPI 营收≈1272", 1000 < float(d["kpi"]["revenue"]) < 1600, f"got {d['kpi']['revenue']}")
-check("环比为负（本月 < 上月同期）", float(d["kpi"]["revenueMom"]) < 0, f"mom={d['kpi']['revenueMom']}")
+check("KPI 本月租赁≈240（80x3部）", 200 <= num(d["kpi"]["rentals"]) <= 300, f"got {d['kpi']['rentals']}")
+check("KPI 营收≈500", 400 < float(d["kpi"]["revenue"]) < 700, f"got {d['kpi']['revenue']}")
+check("环比为正（演示集逐月增长+25%）", float(d["kpi"]["revenueMom"]) > 0, f"mom={d['kpi']['revenueMom']}")
 check("14 天趋势非空", len(d["trend14d"]) > 5, f"len={len(d['trend14d'])}")
 check("热门影片 TOP5 有分类与营收", len(d["hotFilms"]) == 5 and d["hotFilms"][0]["category_name"] and float(d["hotFilms"][0]["rev"]) > 0)
-check("员工排行第一名=上海销售员", d["staffRank"][0]["nickname"] == "上海销售员" or d["staffRank"][0]["username"] == "sh_sales",
-      f"first={d['staffRank'][0]['nickname'] if d['staffRank'] else '?'}")
+check("员工排行有金额(前三>0)", len(d["staffRank"]) >= 3 and all(float(x["rev"]) > 0 for x in d["staffRank"][:3]),
+      f"top3={[(x['nickname'], x['rev']) for x in d['staffRank'][:3]]}")
 
 print("\n== M1 scope 切换（上海销售部 211） ==")
 st, r = req("GET", "/data/biz/manager/overview?deptId=211", mgr)
 d = r["data"]
 print(f"   scope={d['scopeName']} kpi={d['kpi']}")
-check("上海销售部本月≈163 笔", 120 <= num(d["kpi"]["rentals"]) <= 220, f"got {d['kpi']['rentals']}")
+check("上海销售部本月≈80 笔", 60 <= num(d["kpi"]["rentals"]) <= 110, f"got {d['kpi']['rentals']}")
 check("scopeDepts 只含 211", d["scopeDepts"] == ["211"] or d["scopeDepts"] == [211], f"{d['scopeDepts']}")
 
 print("\n== M4 部门订单/客户 ==")

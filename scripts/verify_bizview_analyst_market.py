@@ -50,7 +50,7 @@ st, r = req("GET", "/data/biz/analyst/compare", anl)
 d = r["data"]
 print(f"   scope={d['scopeDepts']} depts={[(x['deptName'], x['rentals'], str(x['revenue'])) for x in d['departments']]}")
 check("6 个部门对比", len(d["departments"]) == 6, f"got {len(d['departments'])}")
-check("有数据部门含客单价", any(num(x["rentals"]) > 0 and float(x["avgAmount"]) > 2 for x in d["departments"]),
+check("有数据部门含客单价", any(num(x["rentals"]) > 0 and float(x["avgAmount"]) > 1.5 for x in d["departments"]),
       f"{[(x['deptName'], x['avgAmount']) for x in d['departments']]}")
 
 print("\n== A2 分类维度 ==")
@@ -86,7 +86,7 @@ print("\n== K3 新片 vs 老片 ==")
 st, r = req("GET", "/data/biz/market/era", mkt)
 eras = r["data"]["eras"]
 print(f"   eras={eras}")
-check("新片主导近12月", any("新片" in e["era"] and num(e["n"]) > 10000 for e in eras), f"{eras}")
+check("新片主导近12月", any("新片" in e["era"] and num(e["n"]) > 1000 for e in eras), f"{eras}")
 
 print("\n== 市场价格带（全司口径） ==")
 st, r = req("GET", "/data/biz/analyst/pricebands", mkt)

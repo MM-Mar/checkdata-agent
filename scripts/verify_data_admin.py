@@ -70,8 +70,8 @@ print(f"   admin: customers={d['customers']} films={d['films']} inventory={d['in
 print(f"   trendMonthly: {[(x['month'], x['rentals']) for x in d.get('trendMonthly', [])]}")
 print(f"   period: {d.get('periodStart')} ~ {d.get('periodEnd')} snapshot={d.get('snapshotDate')}")
 print(f"   topCustomers: {[(c['name'], c['total_spent'], c['rentals']) for c in d.get('topCustomers', [])]}")
-check("admin 指标=补种后真实值", num(d["customers"]) == 839 and num(d["films"]) == 1100
-      and num(d["inventory"]) == 4981 and num(d["rentals"]) == 31644,
+check("admin 指标=演示数据真实值", num(d["customers"]) == 80 and num(d["films"]) == 40
+      and num(d["inventory"]) == 120 and num(d["rentals"]) == 1172,
       f"customers={num(d['customers'])} films={num(d['films'])} inv={num(d['inventory'])} rentals={num(d['rentals'])}")
 check("topCustomers 按金额排序且 TOP1=中文客户(有金额方差)", len(d.get("topCustomers", [])) == 5
       and all(c["total_spent"] is not None for c in d["topCustomers"])
@@ -82,9 +82,9 @@ st, r = req("GET", "/data/overview", tokens["sh_sales"])
 d = r["data"]
 print(f"   employee: customers={d['customers']} films={d['films']} revenue={d['totalRevenue']} rentals={d['rentals']}")
 check("employee films 被 SELF 拦截为 0（前端已隐藏对应卡）", num(d["films"]) == 0)
-check("employee 个人租赁=历史3993+补种约3900", num(d["rentals"]) > 7500 and num(d["rentals"]) < 8200,
+check("employee 个人租赁=演示集1/4约293", num(d["rentals"]) > 250 and num(d["rentals"]) < 350,
       f"got {num(d['rentals'])}")
-check("employee 个人营收≈16625+补种约11700", num(d["totalRevenue"]) > 27000 and num(d["totalRevenue"]) < 30000,
+check("employee 个人营收≈演示集1/4约600", num(d["totalRevenue"]) > 400 and num(d["totalRevenue"]) < 900,
       f"got {d['totalRevenue']}")
 
 print("\n== 3. market payment.amount 脱敏放行 ==")
@@ -97,10 +97,10 @@ st, r = req("GET", "/data/payment/rows?page=1&size=2", tokens["sh_sales"])
 print("   employee payment rows:", r["data"]["rows"])
 
 print("\n== 4. 关键字搜索 enrich 列 ==")
-st, r = req("GET", "/data/payment/rows?page=1&size=3&keyword=HAN", tokens["sh_sales"])
+st, r = req("GET", "/data/payment/rows?page=1&size=3&keyword=%E7%8E%8B", tokens["sh_sales"])
 total = num(r["data"]["total"])
-print(f"   employee 搜 'HAN' → total={total}")
-check("employee 按客户名搜索命中(韩=HAN 拼音)", total > 0, f"total={total}")
+print(f"   employee 搜 '王' → total={total}")
+check("employee 按中文客户名搜索命中(王)", total > 0, f"total={total}")
 
 st, r = req("GET", "/data/payment/rows?page=1&size=3&keyword=" + urllib.parse.quote("星河远征"), tokens["mgr_test"])
 total2 = num(r["data"]["total"])
