@@ -369,11 +369,11 @@
         const navItems = [
             { key: 'chat', href: 'index.html', icon: 'fa-comment-dots', text: '聊天' },
             { key: 'skills', href: 'skills.html', icon: 'fa-bolt', text: 'Skills' },
+            { key: 'data', href: 'data.html', icon: 'fa-database', text: '业务数据' },
             { key: 'role', href: 'role.html', icon: 'fa-user-shield', text: '角色' },
             { key: 'dept', href: 'dept.html', icon: 'fa-sitemap', text: '部门' }
         ];
         if (isAdminUser) {
-            navItems.push({ key: 'data', href: 'data.html', icon: 'fa-database', text: '业务数据' });
             navItems.push({ key: 'audit', href: 'audit.html', icon: 'fa-clipboard-list', text: '审计日志' });
             navItems.push({ key: 'conversations', href: 'conversations.html', icon: 'fa-comments', text: '对话轮次' });
             navItems.push({ key: 'files', href: 'files.html', icon: 'fa-folder-open', text: '文件管理' });

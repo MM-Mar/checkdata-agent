@@ -179,10 +179,10 @@
                             <button v-if="isAdmin" class="da-btn da-btn-primary" @click="openEdit(null)">
                                 <i class="fas fa-plus"></i> 新增
                             </button>
-                            <button class="da-btn da-btn-outline" @click="exportCsv">
+                            <button v-if="isAdmin" class="da-btn da-btn-outline" @click="exportCsv">
                                 <i class="fas fa-file-csv"></i> 导出CSV
                             </button>
-                            <button class="da-btn da-btn-outline" @click="exportExcel">
+                            <button v-if="isAdmin" class="da-btn da-btn-outline" @click="exportExcel">
                                 <i class="fas fa-file-excel"></i> 导出Excel
                             </button>
                             <button v-if="isAdmin" class="da-btn da-btn-outline" @click="importExcel">

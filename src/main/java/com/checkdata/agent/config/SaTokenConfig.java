@@ -91,7 +91,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
             SaRouter.match("/audit/**")
                     .check(r -> StpUtil.checkRole("admin"));
 
-            // TableQueryController (/data/**) — GET/HEAD 需登录（dataScope 在 Service 层做行级过滤），写操作 admin
+            // TableQueryController (/data/**) — GET/HEAD 需登录（dataScope 在 Service 层做行级过滤），写操作/导出 admin
             SaRouter.match("/data/**")
                     .check(r -> requireAdminOnWrite());
         })).addPathPatterns("/**");
@@ -100,7 +100,9 @@ public class SaTokenConfig implements WebMvcConfigurer {
     private void requireAdminOnWrite() {
         HttpServletRequest req = currentRequest();
         String method = req != null ? req.getMethod() : "GET";
-        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method)) {
+        String uri = req != null ? req.getRequestURI() : "";
+        boolean isExport = uri.contains("/export");
+        if (!isExport && ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method) || "OPTIONS".equalsIgnoreCase(method))) {
             return;
         }
         StpUtil.checkRole("admin");
