@@ -80,7 +80,7 @@ public class ExecuteSqlTool {
             return "❌ 内部错误：用户身份未注入，无法执行 SQL。请告知用户稍后重试，若持续出现请重新登录。";
         }
         String finalSql;
-        if (!dataAgent.dataPermission()) {
+        if (!dataAgent.dataPermission().enabled()) {
             finalSql = safeSql;
         } else {
             try {

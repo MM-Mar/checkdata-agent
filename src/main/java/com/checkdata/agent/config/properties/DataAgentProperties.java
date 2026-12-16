@@ -1,16 +1,23 @@
 package com.checkdata.agent.config.properties;
 
+import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
+@Validated
 @ConfigurationProperties(prefix = "data-agent")
 public record DataAgentProperties(
         Safety safety,
         Schema schema,
         Chart chart,
         ExplainPrecheck explainPrecheck,
-        boolean dataPermission,
+        @NotNull DataPermission dataPermission,
         SensitiveFilter sensitiveFilter
 ) {
+    public record DataPermission(
+            boolean enabled
+    ) {}
+
     public record Safety(
             long maxRows,
             int maxJoins,

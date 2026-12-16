@@ -62,6 +62,14 @@ embeddings:
 tavily:
   api-key: ${TAVILY_API_KEY:}
 
+# 数据分析相关配置（DataAgentProperties，缺省时 @Validated 会在启动时报错）
+data-agent:
+  data-permission:
+    enabled: true          # 数据权限开关：false=所有用户可查所有数据；true=按角色 dataScope 过滤（注意是嵌套 enabled，不是标量）
+  sensitive-filter:
+    enabled: true          # 敏感字段脱敏开关：false=原样返回；true=命中的列值替换为 ********
+    mask-fields: sys_user.password,user_profile.id_card,user_profile.home_address
+
 management:
   endpoints:
     web:

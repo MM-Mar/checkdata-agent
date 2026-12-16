@@ -68,8 +68,8 @@ public class UserContextBuilder {
      */
     private void appendModeNote(StringBuilder sb) {
         sb.append("\n### 执行模式\n");
-        sb.append("- 数据权限过滤：").append(dataAgent.dataPermission() ? "已开启" : "未开启").append("\n");
-        if (dataAgent.dataPermission()) {
+        sb.append("- 数据权限过滤：").append(dataAgent.dataPermission().enabled() ? "已开启" : "未开启").append("\n");
+        if (dataAgent.dataPermission().enabled()) {
             sb.append("  - 查询会按当前用户角色自动注入 WHERE（dept_id / user_id），无需手写。\n");
         } else {
             sb.append("  - 查询不做权限过滤，所有数据可见。\n");
@@ -145,7 +145,7 @@ public class UserContextBuilder {
     private void appendScopeNote(StringBuilder sb, LoginUserVO user) {
         sb.append("\n### 用户问\"我的 xxx\"时的指代\n");
         sb.append("- 指当前用户（ID=").append(user.getId()).append("）的数据。\n");
-        if (!dataAgent.dataPermission()) {
+        if (!dataAgent.dataPermission().enabled()) {
             return;
         }
         DataScope scope = DataScope.fromString(user.getDataScope());
