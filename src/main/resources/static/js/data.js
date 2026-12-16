@@ -368,13 +368,34 @@ createApp({
         };
         const avatarChar = (name) => (name ? String(name).charAt(0) : '?');
 
-        // ===== MANAGER CONSOLE（经理经营台） =====
+        // ===== MANAGER CONSOLE（经理经营台 · 6 导航页） =====
         const isManager = ref(false);
         const mgrScopes = ref(null);            // { root: {id,name}, children: [{id,name,children:[...]}] }
         const mgrSelDept = ref(0);              // 0 = 根（大区）
-        const mgrOverview = ref(null);          // { scopeName, scopeDepts, kpi, trend14d, hotFilms, staffRank }
-        const mgrOrders = ref([]);
+        const mgrPeriod = ref('month');
+        const mgrOverview = ref(null);          // { scopeName, scopeDepts, kpi, trend14d, hotFilms, staffRank, todayBrief, categoryRank, stockHealth }
+        const mgrTab = ref('t1');               // t1 经营总览 | t2 下属对比 | t3 员工表现 | t4 订单 | t5 客户价值 | t6 影片目录
+        const mgrCompare = ref({ departments: [], scopeDeptId: 0 });
+        const mgrStaffRank = ref({ staff: [] });
+        const mgrOrders = ref({ orders: [], total: 0, page: 1 });
+        const mgrOrdersStatus = ref('all');     // all/overdue/active/returned/cancelled
+        const mgrOrdersDate = ref('');          // '' = 全部
+        const mgrDaily = ref(null);             // { summary, byStaff }
         const mgrCustomers = ref({ customers: [], total: 0, page: 1 });
+        const mgrFilms = ref({ films: [], total: 0, page: 1, keyword: '' });
+
+        // 当前 scope 是否有直属子部门（销售部 scope 隐藏 T2）
+        const mgrHasChildren = computed(() => {
+            if (!mgrScopes.value) return false;
+            if (mgrSelDept.value === 0) return (mgrScopes.value.children || []).length > 0;
+            const c = (mgrScopes.value.children || []).find(x => Number(x.id) === Number(mgrSelDept.value));
+            return c ? (c.children || []).length > 0 : false;
+        });
+        const mgrScopeParams = () => {
+            const params = {};
+            if (mgrSelDept.value > 0) params.deptId = mgrSelDept.value;
+            return params;
+        };
 
         const loadManagerScopes = async () => {
             try {
@@ -382,40 +403,103 @@ createApp({
                 if (r && r.code === 200) mgrScopes.value = r.data;
             } catch (e) { console.error('scopes fail', e); }
         };
-        const mgrPeriod = ref('month');
         const loadManagerOverview = async () => {
             try {
-                const params = { period: mgrPeriod.value };
-                if (mgrSelDept.value > 0) params.deptId = mgrSelDept.value;
+                const params = Object.assign({ period: mgrPeriod.value }, mgrScopeParams());
                 const r = await DA.apiGet('/data/biz/manager/overview', params);
                 if (r && r.code === 200) mgrOverview.value = r.data;
             } catch (e) { console.error('mgr overview fail', e); }
         };
-        const onManagerPeriodChange = async () => { await refreshManager(); };
-        const loadManagerOrders = async () => {
+        const loadManagerCompare = async () => {
             try {
-                const params = {};
-                if (mgrSelDept.value > 0) params.deptId = mgrSelDept.value;
+                const params = Object.assign({ period: mgrPeriod.value }, mgrScopeParams());
+                const r = await DA.apiGet('/data/biz/manager/subordinate-compare', params);
+                if (r && r.code === 200) mgrCompare.value = r.data || { departments: [], scopeDeptId: 0 };
+            } catch (e) { console.error('mgr compare fail', e); }
+        };
+        const loadManagerStaffRank = async () => {
+            try {
+                const params = Object.assign({ period: mgrPeriod.value }, mgrScopeParams());
+                const r = await DA.apiGet('/data/biz/manager/staff-rank', params);
+                if (r && r.code === 200) mgrStaffRank.value = r.data || { staff: [] };
+            } catch (e) { console.error('mgr staff rank fail', e); }
+        };
+        const loadManagerOrders = async (page = 1) => {
+            try {
+                const params = Object.assign({ page, size: 15 }, mgrScopeParams());
+                if (mgrOrdersStatus.value !== 'all') params.status = mgrOrdersStatus.value;
+                if (mgrOrdersDate.value) params.date = mgrOrdersDate.value;
                 const r = await DA.apiGet('/data/biz/manager/orders', params);
-                if (r && r.code === 200) mgrOrders.value = r.data.orders || [];
+                if (r && r.code === 200) {
+                    mgrOrders.value = { orders: r.data.orders || [], total: Number(r.data.total) || 0, page };
+                }
             } catch (e) { console.error('mgr orders fail', e); }
+        };
+        const onMgrOrdersFilter = async () => { await loadManagerOrders(1); };
+        const loadManagerDaily = async () => {
+            try {
+                const params = mgrScopeParams();
+                if (mgrOrdersDate.value) params.date = mgrOrdersDate.value;
+                const r = await DA.apiGet('/data/biz/manager/orders/daily', params);
+                if (r && r.code === 200) mgrDaily.value = r.data;
+            } catch (e) { console.error('mgr daily fail', e); }
+        };
+        const onMgrDateChange = async () => {
+            await Promise.all([loadManagerDaily(), loadManagerOrders(1)]);
         };
         const loadManagerCustomers = async (page = 1) => {
             try {
-                const params = { page, size: 20 };
-                if (mgrSelDept.value > 0) params.deptId = mgrSelDept.value;
+                const params = Object.assign({ page, size: 15 }, mgrScopeParams());
                 const r = await DA.apiGet('/data/biz/manager/customers', params);
                 if (r && r.code === 200) {
                     mgrCustomers.value = { customers: r.data.customers || [], total: Number(r.data.total) || 0, page };
                 }
             } catch (e) { console.error('mgr customers fail', e); }
         };
+        const loadManagerFilms = async (page = 1) => {
+            try {
+                const params = Object.assign({ page, size: 15 }, mgrScopeParams());
+                if (mgrFilms.value.keyword) params.keyword = mgrFilms.value.keyword;
+                const r = await DA.apiGet('/data/biz/manager/films/catalog', params);
+                if (r && r.code === 200) {
+                    mgrFilms.value = { films: r.data.films || [], total: Number(r.data.total) || 0, page, keyword: mgrFilms.value.keyword };
+                }
+            } catch (e) { console.error('mgr films fail', e); }
+        };
+        const searchMgrCatalog = async () => {
+            mgrFilms.value.page = 1;
+            await loadManagerFilms(1);
+        };
+        const switchMgrTab = async (key) => {
+            mgrTab.value = key;
+            if (key === 't2' && !mgrCompare.value.departments.length) await loadManagerCompare();
+            if (key === 't3' && !mgrStaffRank.value.staff.length) await loadManagerStaffRank();
+            if (key === 't4' && !mgrOrders.value.orders.length) {
+                await Promise.all([loadManagerOrders(1), loadManagerDaily()]);
+            }
+            if (key === 't5' && !mgrCustomers.value.customers.length) await loadManagerCustomers(1);
+            if (key === 't6' && !mgrFilms.value.films.length) await loadManagerFilms(1);
+        };
         const refreshManager = async () => {
-            await Promise.all([loadManagerOverview(), loadManagerOrders(), loadManagerCustomers(mgrCustomers.value.page || 1)]);
+            const jobs = [loadManagerOverview()];
+            if (mgrTab.value === 't2') jobs.push(loadManagerCompare());
+            if (mgrTab.value === 't3') jobs.push(loadManagerStaffRank());
+            if (mgrTab.value === 't4') { jobs.push(loadManagerOrders(mgrOrders.value.page || 1)); jobs.push(loadManagerDaily()); }
+            if (mgrTab.value === 't5') jobs.push(loadManagerCustomers(mgrCustomers.value.page || 1));
+            if (mgrTab.value === 't6') jobs.push(loadManagerFilms(mgrFilms.value.page || 1));
+            await Promise.all(jobs);
         };
         const onManagerScopeChange = async () => {
+            mgrCompare.value = { departments: [], scopeDeptId: 0 };
+            mgrStaffRank.value = { staff: [] };
+            mgrOrders.value = { orders: [], total: 0, page: 1 };
+            mgrDaily.value = null;
+            mgrCustomers.value = { customers: [], total: 0, page: 1 };
+            mgrFilms.value = { films: [], total: 0, page: 1, keyword: '' };
+            if (!mgrHasChildren.value && mgrTab.value === 't2') mgrTab.value = 't1';
             await refreshManager();
         };
+        const onManagerPeriodChange = async () => { await refreshManager(); };
         const momCls = (v) => v > 0 ? 'da-trend-up' : (v < 0 ? 'da-trend-down' : '');
         const mgrTrendMax = computed(() => {
             if (!mgrOverview.value || !mgrOverview.value.trend14d) return 1;
@@ -424,6 +508,88 @@ createApp({
             return max;
         });
         const mgrBarHeight = (v) => v ? Math.max(2, (Number(v) / mgrTrendMax.value) * 100) : 2;
+        const stockFlagCls = (flag) => ({ '热销': 'da-badge-on', '滞销': 'da-badge-off', '缺货': 'da-badge-gray', '正常': 'da-badge-info' }[flag] || '');
+
+        // T3 员工明细弹窗
+        const staffDetailVisible = ref(false);
+        const staffDetail = ref(null);
+        const openStaffDetail = async (userId) => {
+            try {
+                const r = await DA.apiGet(`/data/biz/manager/staff/${userId}/detail`, mgrScopeParams());
+                if (r && r.code === 200) {
+                    staffDetail.value = r.data;
+                    staffDetailVisible.value = true;
+                } else {
+                    DA.toast((r && r.msg) || '加载员工明细失败', 'error');
+                }
+            } catch (e) { console.error('staff detail fail', e); }
+        };
+        const staffTrendMax = computed(() => {
+            if (!staffDetail.value || !staffDetail.value.trend14d) return 1;
+            let max = 1;
+            staffDetail.value.trend14d.forEach(d => { const v = Number(d.n); if (v > max) max = v; });
+            return max;
+        });
+
+        // T4 经理兜底作废（原因下拉必填）
+        const mgrCancelVisible = ref(false);
+        const mgrCancelRentalId = ref(null);
+        const mgrCancelReason = ref('');
+        const mgrCancelling = ref(false);
+        const MGR_CANCEL_REASONS = ['选错客户', '选错影片', '重复开单', '金额错误', '其他'];
+        const openMgrCancel = (rentalId) => {
+            mgrCancelRentalId.value = rentalId;
+            mgrCancelReason.value = '';
+            mgrCancelVisible.value = true;
+        };
+        const submitMgrCancel = async () => {
+            if (!mgrCancelReason.value) {
+                DA.toast('请选择作废原因', 'error');
+                return;
+            }
+            mgrCancelling.value = true;
+            try {
+                const r = await DA.apiPut(`/data/biz/manager/orders/${mgrCancelRentalId.value}/cancel`, { reason: mgrCancelReason.value });
+                if (r && r.code === 200) {
+                    DA.toast('订单已作废（经理兜底）', 'success');
+                    mgrCancelVisible.value = false;
+                    await refreshManager();
+                } else {
+                    DA.toast((r && r.msg) || '作废失败', 'error');
+                }
+            } catch (e) { DA.toast(e.message || '作废失败', 'error'); }
+            finally { mgrCancelling.value = false; }
+        };
+
+        // T5 客户详情弹窗（复用员工详情结构，scope 口径接口）
+        const mgrCustomerDetailVisible = ref(false);
+        const mgrCustomerDetail = ref(null);
+        const openMgrCustomerDetail = async (customerId) => {
+            try {
+                const r = await DA.apiGet(`/data/biz/manager/customers/${customerId}/detail`, mgrScopeParams());
+                if (r && r.code === 200) {
+                    mgrCustomerDetail.value = r.data;
+                    mgrCustomerDetailVisible.value = true;
+                } else {
+                    DA.toast((r && r.msg) || '加载客户详情失败', 'error');
+                }
+            } catch (e) { console.error('mgr customer detail fail', e); }
+        };
+
+        // T6 影片卡片弹窗
+        const mgrFilmCardVisible = ref(false);
+        const mgrFilmCard = ref(null);
+        const openMgrFilmCard = async (filmId) => {
+            try {
+                const r = await DA.apiGet(`/data/biz/manager/films/${filmId}/card`);
+                if (r && r.code === 200) {
+                    mgrFilmCard.value = r.data;
+                    mgrFilmCardVisible.value = true;
+                } else {
+                    DA.toast((r && r.msg) || '加载影片卡片失败', 'error');
+                }
+            } catch (e) { console.error('mgr film card fail', e); }
+        };
 
         // ===== 角色组织瘦身（2026-12-17）：分析师分析台/市场选品台随角色删除，
         // 对比矩阵与分类排行并入经理经营台（managerOverview）
@@ -761,8 +927,15 @@ createApp({
             regVisible, regName, regPhone, regCity, regSaving, REG_CITIES,
             searchOrderCustomers, searchOrderFilms, openOrder, submitOrder, openRegister, submitRegister, markReturn,
             orderStatusClass, avatarChar,
-            isManager, mgrScopes, mgrSelDept, mgrPeriod, mgrOverview, mgrOrders, mgrCustomers,
-            onManagerScopeChange, onManagerPeriodChange, loadManagerCustomers, momCls, mgrTrendMax, mgrBarHeight
+            isManager, mgrScopes, mgrSelDept, mgrPeriod, mgrOverview, mgrTab, mgrHasChildren,
+            mgrCompare, mgrStaffRank, mgrOrders, mgrOrdersStatus, mgrOrdersDate, mgrDaily, mgrCustomers, mgrFilms,
+            switchMgrTab, refreshManager, loadManagerOrders, loadManagerCustomers, loadManagerFilms,
+            onManagerScopeChange, onManagerPeriodChange, momCls, mgrTrendMax, mgrBarHeight, stockFlagCls,
+            onMgrOrdersFilter, onMgrDateChange, searchMgrCatalog,
+            staffDetailVisible, staffDetail, openStaffDetail, staffTrendMax,
+            mgrCancelVisible, mgrCancelRentalId, mgrCancelReason, mgrCancelling, MGR_CANCEL_REASONS, openMgrCancel, submitMgrCancel,
+            mgrCustomerDetailVisible, mgrCustomerDetail, openMgrCustomerDetail,
+            mgrFilmCardVisible, mgrFilmCard, openMgrFilmCard
         };
     }
 }).mount('#da-data-app');

@@ -116,4 +116,119 @@ check("华南经理订单页同样越界被拒", r.get("code") != 200, f"{r}")
 st, r = req("GET", "/data/biz/manager/overview?deptId=310", mgr)
 check("华东经理不可看华南（越界被拒）", r.get("code") != 200, f"{r}")
 
+print("\n== 经理台 6 导航页（分支4） ==")
+st, r = req("GET", "/data/biz/manager/overview", mgr)
+d = r["data"]
+tb = d.get("todayBrief") or {}
+print(f"   todayBrief={tb}")
+check("今日快报 4 卡(开单/收款/超期/在租)", all(k in tb for k in ("todayOrders", "todayRevenue", "overdue", "activeRentals")), f"{tb}")
+print(f"   categoryRank={d.get('categoryRank', [])[:3]}")
+check("T1 分类排行带占比", len(d.get("categoryRank", [])) >= 10 and all(0 < float(c["share"]) <= 100 for c in d["categoryRank"]), f"len={len(d.get('categoryRank', []))}")
+sh = d.get("stockHealth", [])
+print(f"   stockHealth first={sh[0] if sh else None} flags={ {f['flag'] for f in sh} }")
+check("T1 库存健康有标记", len(sh) == 40 and {f["flag"] for f in sh}.issubset({"热销", "滞销", "缺货", "正常"}), f"flags={ {f['flag'] for f in sh} }")
+
+print("\n== T2 下属对比 ==")
+st, r = req("GET", "/data/biz/manager/subordinate-compare", mgr)
+d = r["data"]
+print(f"   华东: {[(x['deptName'], x['rentals'], x['overdue']) for x in d['departments']]}")
+check("大区 scope 三列对比(3 分公司)", len(d["departments"]) == 3 and all("avgAmount" in x and "overdue" in x for x in d["departments"]), f"{d['departments']}")
+st, r = req("GET", "/data/biz/manager/subordinate-compare?deptId=210", mgr)
+d = r["data"]
+print(f"   上海分公司: {[(x['deptName'], x['rentals']) for x in d['departments']]}")
+check("分公司 scope 对比销售部(1 个)", len(d["departments"]) == 1 and d["departments"][0]["deptName"] == "上海销售部", f"{d['departments']}")
+lead = login("sh_sales_lead")
+st, r = req("GET", "/data/biz/manager/subordinate-compare", lead)
+d = r["data"]
+check("销售部主管无下属对比(空列表→前端隐藏T2)", r.get("code") == 200 and len(d["departments"]) == 0, f"{d}")
+
+print("\n== T3 员工表现 ==")
+st, r = req("GET", "/data/biz/manager/staff-rank", mgr)
+d = r["data"]
+print(f"   top3={[(s['rank'], s['nickname'], s['rentals'], s['avgAmount'], s['mom']) for s in d['staff'][:3]]}")
+check("排行带名次/客单价/环比", len(d["staff"]) >= 3 and all("rank" in s and "avgAmount" in s and "mom" in s for s in d["staff"]))
+first_staff = d["staff"][0]["userId"] if d["staff"] else None
+if first_staff:
+    st, r = req("GET", f"/data/biz/manager/staff/{first_staff}/detail", mgr)
+    sd = r["data"]
+    print(f"   staff detail: user={sd.get('user')} trend_len={len(sd.get('trend14d', []))} overdue={sd.get('overdueCount')} active={sd.get('activeCount')}")
+    check("员工明细带日趋势+经手超期数", r.get("code") == 200 and "trend14d" in sd and "overdueCount" in sd and "activeCount" in sd, f"{sd}")
+    st, r2 = req("GET", f"/data/biz/manager/staff/{first_staff}/detail", hn)
+    check("华南经理看华东员工明细越界被拒", r2.get("code") != 200, f"{r2}")
+
+print("\n== T4 订单页（日期筛选+状态筛选+当日合计） ==")
+st, r = req("GET", "/data/biz/manager/orders?page=1&size=5&status=overdue", mgr)
+d = r["data"]
+print(f"   overdue orders total={d['total']} first={d['orders'][0] if d['orders'] else None}")
+check("状态筛选=超期全部带超期状态", num(d["total"]) > 0 and all(o["status"].startswith("超期") for o in d["orders"]), f"{d['orders'][:2]}")
+check("经理明细金额仍为 ****", all(o["amount"] == "****" for o in d["orders"]))
+
+st, r = req("GET", "/data/biz/manager/orders?status=cancelled", mgr)
+d = r["data"]
+print(f"   cancelled orders total={d['total']}")
+check("已作废状态筛选可用(员工作废单留痕可见)", num(d["total"]) >= 1 and all(o["status"] == "已作废" for o in d["orders"]), f"total={d['total']}")
+
+st, r = req("GET", "/data/biz/manager/orders/daily?date=2026-12-16", mgr)
+d = r["data"]
+print(f"   12-16 当日: summary={d['summary']} byStaff={[(s['nickname'], s['n']) for s in d['byStaff']]}")
+check("选日流水+当日合计卡+按员工小计", r.get("code") == 200 and num(d["summary"]["orders"]) > 0 and len(d["byStaff"]) >= 1, f"{d['summary']}")
+
+st, r = req("GET", "/data/biz/manager/orders?date=2026-12-16", mgr)
+d = r["data"]
+check("订单页日期筛选返回当日流水", num(d["total"]) > 0 and all(str(o["rental_date"]).startswith("2026-12-16") for o in d["orders"]), f"total={d['total']}")
+
+print("\n== 经理兜底作废（不限天+原因必填） ==")
+cancel_target = None
+st, r = req("GET", "/data/biz/manager/orders?status=overdue&page=1&size=3", mgr)
+target = r["data"]["orders"][0] if r["data"]["orders"] else None
+if target:
+    rid = num(target["rental_id"])
+    st, r2 = req("PUT", f"/data/biz/manager/orders/{rid}/cancel", mgr, body={})
+    check("不填原因作废被拒", r2.get("code") != 200 and "原因" in str(r2.get("msg", "")), f"{r2}")
+    st, r2 = req("PUT", f"/data/biz/manager/orders/{rid}/cancel", mgr, body={"reason": "重复开单"})
+    print(f"   cancel with reason: {r2}")
+    check("经理作废隔天错单成功(填原因)", r2.get("code") == 200 and r2["data"].get("cancelled") is True, f"{r2}")
+    if r2.get("code") == 200:
+        cancel_target = rid
+        st, r3 = req("GET", "/data/biz/manager/orders?status=cancelled", mgr)
+        check("作废单进入已作废筛选", any(num(o["rental_id"]) == rid for o in r3["data"]["orders"]), f"{r3['data']['total']}")
+        st, r2 = req("PUT", f"/data/biz/manager/orders/{rid}/cancel", hn, body={"reason": "其他"})
+        check("华南经理作废华东单越界被拒", r2.get("code") != 200, f"{r2}")
+        st, r2 = req("PUT", f"/data/biz/manager/orders/{rid}/cancel", mgr, body={"reason": "其他"})
+        check("重复作废被拒", r2.get("code") != 200, f"{r2}")
+else:
+    check("不填原因作废被拒", False, "无超期单")
+    check("经理作废隔天错单成功(填原因)", False, "无超期单")
+
+# 还原本测试作废的种子订单（保持 1172 演示基线；员工作废测试的作废单保留作为演示留痕）
+if cancel_target:
+    import subprocess as _sp
+    _sp.run(["mysql", "-h127.0.0.1", "-uroot", "-proot", "checkdata_agent", "-e",
+             f"UPDATE rental SET cancelled=0 WHERE rental_id={cancel_target}; UPDATE payment SET cancelled=0 WHERE rental_id={cancel_target}"],
+            capture_output=True, text=True)
+    print(f"   (已还原测试作废的种子订单 {cancel_target}，审计记录保留)")
+
+print("\n== T5 客户价值 / T6 影片目录 ==")
+st, r = req("GET", "/data/biz/manager/customers?page=1&size=5", mgr)
+d = r["data"]
+cid = num(d["customers"][0]["customer_id"]) if d["customers"] else None
+if cid:
+    st, r = req("GET", f"/data/biz/manager/customers/{cid}/detail", mgr)
+    print(f"   customer detail: {r.get('data', {}).get('customer')}")
+    check("客户详情(scope口径)含标签/累计消费/常用分类", r.get("code") == 200 and "fav_categories" in r["data"]["customer"] and "total_spent" in r["data"]["customer"])
+    east_total = num(r["data"]["customer"]["total_rentals"]) if r.get("code") == 200 else 0
+    # 客户可跨区消费：华南经理查同一客户 → 聚合口径必须按华南 scope 过滤（无华东数据泄露）
+    st, r2 = req("GET", f"/data/biz/manager/customers/{cid}/detail", hn)
+    south_total = num(r2["data"]["customer"]["total_rentals"]) if r2.get("code") == 200 else 0
+    print(f"   华南口径 same customer: code={r2.get('code')} total_rentals={south_total} (华东={east_total})")
+    check("跨区客户详情按 scope 口径过滤", r2.get("code") == 200 and south_total <= east_total, f"east={east_total} south={south_total}")
+st, r = req("GET", "/data/biz/manager/films/catalog?page=1&size=5", mgr)
+d = r["data"]
+print(f"   films first={d['films'][0] if d['films'] else None}")
+check("影片目录带热销标记", len(d["films"]) == 5 and all("hot" in f and "category" in f for f in d["films"]))
+fid = num(d["films"][0]["film_id"]) if d["films"] else None
+if fid:
+    st, r = req("GET", f"/data/biz/manager/films/{fid}/card", mgr)
+    check("经理影片卡片可用", r.get("code") == 200 and r["data"]["description"] and r["data"]["actors"])
+
 print(f"\n==== 分支2验收: PASS={ok} FAIL={fail} ====")

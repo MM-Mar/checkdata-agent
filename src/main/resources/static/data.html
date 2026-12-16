@@ -451,10 +451,11 @@
             </template>
 
             <template v-else-if="isManager">
+                <!-- 常驻区：经营条（scope 三层切换 + 本月/上月/累计） -->
                 <section class="wb-hero">
                     <div class="wb-hero-left">
-                        <div class="wb-greet">🏢 {{ mgrOverview ? mgrOverview.scopeName : '' }} · 经营视图</div>
-                        <div class="wb-dept" v-if="mgrOverview">DEPT_AND_SUB 视角 · 覆盖 {{ mgrOverview.scopeDepts.length }} 个部门</div>
+                        <div class="wb-greet">🏢 {{ mgrOverview ? mgrOverview.scopeName : '' }} · 经营台</div>
+                        <div class="wb-dept" v-if="mgrOverview">覆盖 {{ mgrOverview.scopeDepts.length }} 个部门 · 明细金额已脱敏、聚合完整</div>
                     </div>
                     <div class="wb-hero-right">
                         <div class="wb-seg">
@@ -473,12 +474,33 @@
                     </div>
                 </section>
 
+                <!-- 常驻区：今日快报（纯展示 4 卡） -->
+                <section class="da-db-metrics" v-if="mgrOverview && mgrOverview.todayBrief">
+                    <div class="da-metric-card">
+                        <div class="da-metric-icon" style="background:linear-gradient(135deg,#4facfe,#00f2fe)"><i class="fas fa-cart-plus"></i></div>
+                        <div class="da-metric-info"><div class="da-metric-value">{{ formatNum(mgrOverview.todayBrief.todayOrders) }}</div><div class="da-metric-label">今日开单</div></div>
+                    </div>
+                    <div class="da-metric-card">
+                        <div class="da-metric-icon" style="background:linear-gradient(135deg,#43e97b,#38f9d7)"><i class="fas fa-dollar-sign"></i></div>
+                        <div class="da-metric-info"><div class="da-metric-value">${{ formatMoney(mgrOverview.todayBrief.todayRevenue) }}</div><div class="da-metric-label">今日收款</div></div>
+                    </div>
+                    <div class="da-metric-card">
+                        <div class="da-metric-icon" style="background:linear-gradient(135deg,#f5576c,#fa709a)"><i class="fas fa-bell"></i></div>
+                        <div class="da-metric-info"><div class="da-metric-value">{{ formatNum(mgrOverview.todayBrief.overdue) }}</div><div class="da-metric-label">超期单</div></div>
+                    </div>
+                    <div class="da-metric-card">
+                        <div class="da-metric-icon" style="background:linear-gradient(135deg,#a8edea,#fed6e3)"><i class="fas fa-clock"></i></div>
+                        <div class="da-metric-info"><div class="da-metric-value">{{ formatNum(mgrOverview.todayBrief.activeRentals) }}</div><div class="da-metric-label">在租单</div></div>
+                    </div>
+                </section>
+
+                <!-- 常驻区：KPI 4 卡 + 环比 -->
                 <section class="da-db-metrics" v-if="mgrOverview">
                     <div class="da-metric-card">
                         <div class="da-metric-icon" style="background:linear-gradient(135deg,#fa709a,#fee140)"><i class="fas fa-ticket"></i></div>
                         <div class="da-metric-info">
                             <div class="da-metric-value">{{ formatNum(mgrOverview.kpi.rentals) }}</div>
-                            <div class="da-metric-label">本月租赁
+                            <div class="da-metric-label">租赁笔数
                                 <span v-if="mgrOverview.kpi.rentalsMom" :class="momCls(Number(mgrOverview.kpi.rentalsMom))">
                                     {{ Number(mgrOverview.kpi.rentalsMom) > 0 ? '↑' : '↓' }} {{ Math.abs(Number(mgrOverview.kpi.rentalsMom)) }}% 环比</span>
                             </div>
@@ -488,7 +510,7 @@
                         <div class="da-metric-icon" style="background:linear-gradient(135deg,#43e97b,#38f9d7)"><i class="fas fa-dollar-sign"></i></div>
                         <div class="da-metric-info">
                             <div class="da-metric-value">${{ formatMoney(mgrOverview.kpi.revenue) }}</div>
-                            <div class="da-metric-label">本月营收
+                            <div class="da-metric-label">营收
                                 <span v-if="mgrOverview.kpi.revenueMom" :class="momCls(Number(mgrOverview.kpi.revenueMom))">
                                     {{ Number(mgrOverview.kpi.revenueMom) > 0 ? '↑' : '↓' }} {{ Math.abs(Number(mgrOverview.kpi.revenueMom)) }}% 环比</span>
                             </div>
@@ -496,7 +518,7 @@
                     </div>
                     <div class="da-metric-card">
                         <div class="da-metric-icon" style="background:linear-gradient(135deg,#667eea,#764ba2)"><i class="fas fa-users"></i></div>
-                        <div class="da-metric-info"><div class="da-metric-value">{{ formatNum(mgrOverview.kpi.activeCustomers) }}</div><div class="da-metric-label">本月活跃客户</div></div>
+                        <div class="da-metric-info"><div class="da-metric-value">{{ formatNum(mgrOverview.kpi.activeCustomers) }}</div><div class="da-metric-label">活跃客户</div></div>
                     </div>
                     <div class="da-metric-card">
                         <div class="da-metric-icon" style="background:linear-gradient(135deg,#4facfe,#00f2fe)"><i class="fas fa-user-tie"></i></div>
@@ -504,11 +526,12 @@
                     </div>
                 </section>
 
-                <section class="da-db-row">
+                <!-- 常驻区：近 14 天趋势 -->
+                <section class="da-db-row" v-if="mgrOverview">
                     <div class="da-panel da-panel-chart">
-                        <div class="da-panel-title"><i class="fas fa-chart-line"></i> 近 14 天租赁趋势（按天）</div>
+                        <div class="da-panel-title"><i class="fas fa-chart-line"></i> 近 14 天趋势（租赁笔数 · 按天）</div>
                         <div class="da-panel-body">
-                            <div v-if="mgrOverview && mgrOverview.trend14d.length" class="da-bar-chart">
+                            <div v-if="mgrOverview.trend14d.length" class="da-bar-chart">
                                 <div v-for="(d, i) in mgrOverview.trend14d" :key="d.d + i" class="da-bar-col">
                                     <div class="da-bar-stack">
                                         <div class="da-bar-fill" :style="{ height: mgrBarHeight(d.n) + '%' }">
@@ -523,89 +546,366 @@
                     </div>
                 </section>
 
-                <section class="da-db-row">
-                    <div class="da-panel">
-                        <div class="da-panel-title"><i class="fas fa-fire"></i> 热门影片 TOP 5</div>
-                        <div class="da-panel-body">
-                            <table v-if="mgrOverview && mgrOverview.hotFilms.length" class="wb-table">
-                                <thead><tr><th>排名</th><th>影片</th><th>分类</th><th>租赁次数</th><th>贡献营收</th></tr></thead>
-                                <tbody>
-                                    <tr v-for="(f, i) in mgrOverview.hotFilms" :key="f.title">
-                                        <td>{{ ['🥇','🥈','🥉'][i] || (i+1) }}</td>
-                                        <td>《{{ f.title }}》</td>
-                                        <td><span class="da-badge da-badge-info">{{ f.category_name }}</span></td>
-                                        <td>{{ formatNum(f.n) }} 次</td>
-                                        <td class="da-td-money">${{ formatMoney(f.rev) }}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
-                        </div>
-                    </div>
-                    <div class="da-panel">
-                        <div class="da-panel-title"><i class="fas fa-ranking-star"></i> 员工表现排行（本月）</div>
-                        <div class="da-panel-body">
-                            <table v-if="mgrOverview && mgrOverview.staffRank.length" class="wb-table">
-                                <thead><tr><th>姓名</th><th>账号</th><th>本月租赁</th><th>贡献营收</th><th>排名</th></tr></thead>
-                                <tbody>
-                                    <tr v-for="(s, i) in mgrOverview.staffRank" :key="s.id">
-                                        <td><b>{{ s.nickname || s.username }}</b></td>
-                                        <td>{{ s.username }}</td>
-                                        <td>{{ formatNum(s.n) }}</td>
-                                        <td class="da-td-money">${{ formatMoney(s.rev) }}</td>
-                                        <td>{{ ['🥇','🥈','🥉'][i] || (i+1) }}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
-                        </div>
-                    </div>
-                </section>
+                <!-- 六个导航页（默认 T1 经营总览；销售部 scope 隐藏 T2） -->
+                <div class="wb-nav">
+                    <button class="wb-nav-btn" :class="{ on: mgrTab==='t1' }" @click="switchMgrTab('t1')"><i class="fas fa-chart-pie"></i> 经营总览</button>
+                    <button v-if="mgrHasChildren" class="wb-nav-btn" :class="{ on: mgrTab==='t2' }" @click="switchMgrTab('t2')"><i class="fas fa-table-columns"></i> 下属对比</button>
+                    <button class="wb-nav-btn" :class="{ on: mgrTab==='t3' }" @click="switchMgrTab('t3')"><i class="fas fa-ranking-star"></i> 员工表现</button>
+                    <button class="wb-nav-btn" :class="{ on: mgrTab==='t4' }" @click="switchMgrTab('t4')"><i class="fas fa-receipt"></i> 订单</button>
+                    <button class="wb-nav-btn" :class="{ on: mgrTab==='t5' }" @click="switchMgrTab('t5')"><i class="fas fa-crown"></i> 客户价值</button>
+                    <button class="wb-nav-btn" :class="{ on: mgrTab==='t6' }" @click="switchMgrTab('t6')"><i class="fas fa-film"></i> 影片目录</button>
+                </div>
 
-                <section class="da-db-row">
-                    <div class="da-panel">
-                        <div class="da-panel-title"><i class="fas fa-coins"></i> 部门订单（最近 20 笔，金额已脱敏）</div>
-                        <div class="da-panel-body">
-                            <table v-if="mgrOrders.length" class="wb-table">
-                                <thead><tr><th>订单号</th><th>客户</th><th>影片</th><th>金额</th><th>操作员</th><th>时间</th></tr></thead>
+                <!-- T1 经营总览：热门 TOP5 + 分类排行条 + 库存健康 -->
+                <div v-show="mgrTab==='t1'">
+                    <section class="da-db-row">
+                        <div class="da-panel">
+                            <div class="da-panel-title"><i class="fas fa-fire"></i> 热门影片 TOP 5（近 12 月）</div>
+                            <div class="da-panel-body wb-scroll">
+                                <table v-if="mgrOverview && mgrOverview.hotFilms.length" class="wb-table">
+                                    <thead><tr><th>排名</th><th>影片</th><th>分类</th><th>租赁次数</th><th>贡献营收</th></tr></thead>
+                                    <tbody>
+                                        <tr v-for="(f, i) in mgrOverview.hotFilms" :key="f.title">
+                                            <td>{{ ['🥇','🥈','🥉'][i] || (i+1) }}</td>
+                                            <td>《{{ f.title }}》</td>
+                                            <td><span class="da-badge da-badge-info">{{ f.category_name }}</span></td>
+                                            <td>{{ formatNum(f.n) }} 次</td>
+                                            <td class="da-td-money">${{ formatMoney(f.rev) }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
+                            </div>
+                        </div>
+                        <div class="da-panel">
+                            <div class="da-panel-title"><i class="fas fa-tags"></i> 分类排行（近 12 月）</div>
+                            <div class="da-panel-body wb-scroll">
+                                <div v-for="c in (mgrOverview ? mgrOverview.categoryRank : [])" :key="c.category" class="da-dist-row">
+                                    <span class="da-dist-label">{{ c.category }}</span>
+                                    <div class="da-dist-bar">
+                                        <div class="da-dist-fill" :style="{ width: (c.share * 2) + '%', background: '#667eea' }"></div>
+                                    </div>
+                                    <span class="da-dist-val">${{ formatMoney(c.revenue) }}（{{ c.share }}%）</span>
+                                </div>
+                                <div v-if="!(mgrOverview && mgrOverview.categoryRank.length)" class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
+                            </div>
+                        </div>
+                    </section>
+                    <section class="da-db-row">
+                        <div class="da-panel">
+                            <div class="da-panel-title"><i class="fas fa-boxes-stacked"></i> 库存健康（近 30 天流转）</div>
+                            <div class="da-panel-body wb-scroll">
+                                <table v-if="mgrOverview && mgrOverview.stockHealth.length" class="wb-table">
+                                    <thead><tr><th>影片</th><th>库存</th><th>在租</th><th>近30天流转</th><th>状态</th></tr></thead>
+                                    <tbody>
+                                        <tr v-for="f in mgrOverview.stockHealth" :key="f.film_id">
+                                            <td>《{{ f.title }}》</td>
+                                            <td>{{ f.stock }}</td>
+                                            <td>{{ f.rentedOut }}</td>
+                                            <td>{{ f.flow30d }}</td>
+                                            <td><span class="da-badge" :class="stockFlagCls(f.flag)">{{ f.flag }}</span></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- T2 下属对比（大区→分公司 / 分公司→销售部） -->
+                <div v-show="mgrTab==='t2'" class="da-panel wb-page">
+                    <div class="da-panel-title"><i class="fas fa-table-columns"></i> 下属单位对比 · {{ mgrCompare.scopeName }}</div>
+                    <div class="da-panel-body wb-scroll">
+                        <table v-if="mgrCompare.departments.length" class="wb-table">
+                            <thead><tr><th>单位</th><th>租赁笔数</th><th>营收</th><th>客单价</th><th>超期数</th></tr></thead>
+                            <tbody>
+                                <tr v-for="d in mgrCompare.departments" :key="d.deptId">
+                                    <td><b>{{ d.deptName }}</b></td>
+                                    <td>{{ formatNum(d.rentals) }}</td>
+                                    <td class="da-td-money">${{ formatMoney(d.revenue) }}</td>
+                                    <td>${{ formatMoney(d.avgAmount) }}</td>
+                                    <td><span v-if="Number(d.overdue) > 0" class="da-badge da-badge-off">{{ d.overdue }} 单</span><span v-else class="da-badge da-badge-on">0</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 当前范围无下属单位</div>
+                    </div>
+                </div>
+
+                <!-- T3 员工表现：名次/姓名/单量/营收/客单价/环比 → 明细弹窗 -->
+                <div v-show="mgrTab==='t3'" class="da-panel wb-page">
+                    <div class="da-panel-title"><i class="fas fa-ranking-star"></i> 员工表现 · 点击行查看员工明细</div>
+                    <div class="da-panel-body wb-scroll">
+                        <table v-if="mgrStaffRank.staff.length" class="wb-table wb-table-hover">
+                            <thead><tr><th>名次</th><th>姓名</th><th>账号</th><th>单量</th><th>营收</th><th>客单价</th><th>环比</th></tr></thead>
+                            <tbody>
+                                <tr v-for="s in mgrStaffRank.staff" :key="s.userId" @click="openStaffDetail(s.userId)">
+                                    <td>{{ ['🥇','🥈','🥉'][s.rank-1] || s.rank }}</td>
+                                    <td><b>{{ s.nickname || s.username }}</b></td>
+                                    <td>{{ s.username }}</td>
+                                    <td>{{ formatNum(s.rentals) }}</td>
+                                    <td class="da-td-money">${{ formatMoney(s.revenue) }}</td>
+                                    <td>${{ formatMoney(s.avgAmount) }}</td>
+                                    <td><span :class="momCls(Number(s.mom))">{{ Number(s.mom) > 0 ? '↑' : (Number(s.mom) < 0 ? '↓' : '—') }} {{ Math.abs(Number(s.mom)) }}%</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无员工数据</div>
+                    </div>
+                </div>
+
+                <!-- T4 订单：日期筛选+当日合计+员工小计 + 全部订单分页 + 状态筛选 + 作废 -->
+                <div v-show="mgrTab==='t4'">
+                    <section class="da-db-row" v-if="mgrDaily">
+                        <div class="da-panel">
+                            <div class="da-panel-title"><i class="fas fa-calculator"></i> 当日合计（{{ mgrOrdersDate || '今天' }}）</div>
+                            <div class="da-panel-body">
+                                <div class="wb-perf-row">
+                                    <div class="wb-perf-item">开单<b>{{ formatNum(mgrDaily.summary.orders) }}</b> 笔</div>
+                                    <div class="wb-perf-item">收款<b>${{ formatMoney(mgrDaily.summary.revenue) }}</b></div>
+                                    <div class="wb-perf-item">作废<b>{{ formatNum(mgrDaily.summary.cancelled) }}</b> 单</div>
+                                </div>
+                                <table v-if="mgrDaily.byStaff.length" class="wb-table">
+                                    <thead><tr><th>员工</th><th>单量</th><th>营收</th></tr></thead>
+                                    <tbody>
+                                        <tr v-for="s in mgrDaily.byStaff" :key="s.id">
+                                            <td><b>{{ s.nickname || s.username }}</b></td>
+                                            <td>{{ formatNum(s.n) }}</td>
+                                            <td class="da-td-money">${{ formatMoney(s.rev) }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+                    <div class="da-panel wb-page">
+                        <div class="da-panel-title">
+                            <i class="fas fa-receipt"></i> 全部订单（{{ mgrOrders.total }} 单）
+                            <span class="wb-films-search">
+                                <input v-model="mgrOrdersDate" type="date" class="da-manage-search" @change="onMgrDateChange" />
+                                <select v-model="mgrOrdersStatus" class="da-form-input mgr-status-select" @change="onMgrOrdersFilter">
+                                    <option value="all">全部状态</option>
+                                    <option value="overdue">超期</option>
+                                    <option value="active">在租</option>
+                                    <option value="returned">已归还</option>
+                                    <option value="cancelled">已作废</option>
+                                </select>
+                                <button v-if="mgrOrdersDate" class="da-btn da-btn-outline da-btn-sm" @click="mgrOrdersDate=''; onMgrDateChange()">清除日期</button>
+                            </span>
+                        </div>
+                        <div class="da-panel-body wb-scroll">
+                            <table v-if="mgrOrders.orders.length" class="wb-table">
+                                <thead><tr><th>单号</th><th>客户</th><th>影片</th><th>金额</th><th>操作员</th><th>借出日</th><th>状态</th><th></th></tr></thead>
                                 <tbody>
-                                    <tr v-for="o in mgrOrders" :key="o.payment_id">
-                                        <td>#{{ o.payment_id }}</td>
+                                    <tr v-for="o in mgrOrders.orders" :key="o.rental_id" :class="{ 'wb-row-cancelled': Number(o.cancelled) === 1 }">
+                                        <td>#{{ o.rental_id }}</td>
                                         <td>{{ o.customer_name }}</td>
                                         <td>《{{ o.film_title }}》</td>
                                         <td><span class="masked-val">****</span></td>
                                         <td>{{ o.operator }}</td>
-                                        <td>{{ o.payment_date }}</td>
+                                        <td>{{ o.rental_date }}</td>
+                                        <td><span class="da-badge" :class="orderStatusClass(o.status)">{{ o.status }}</span></td>
+                                        <td>
+                                            <button v-if="Number(o.cancelled) !== 1 && !o.return_date" class="da-btn da-btn-outline da-btn-sm" @click="openMgrCancel(o.rental_id)">作废</button>
+                                        </td>
                                     </tr>
                                 </tbody>
                             </table>
-                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
-                        </div>
-                    </div>
-                    <div class="da-panel">
-                        <div class="da-panel-title"><i class="fas fa-users"></i> 部门客户（{{ mgrCustomers.total }} 人）</div>
-                        <div class="da-panel-body">
-                            <table v-if="mgrCustomers.customers.length" class="wb-table">
-                                <thead><tr><th>姓名</th><th>联系电话</th><th>累计租赁</th><th>最近到店</th><th>标签</th></tr></thead>
-                                <tbody>
-                                    <tr v-for="c in mgrCustomers.customers" :key="c.customer_id">
-                                        <td><b>{{ c.name }}</b></td>
-                                        <td>{{ c.phone }}</td>
-                                        <td>{{ formatNum(c.total_rentals) }} 单</td>
-                                        <td>{{ c.last_date }}</td>
-                                        <td><span class="da-badge" :class="tagClass(c.tag)">{{ c.tag }}</span></td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                            <div class="wb-pager" v-if="mgrCustomers.total > 20">
-                                <button class="da-page-btn" :disabled="mgrCustomers.page<=1" @click="loadManagerCustomers(mgrCustomers.page-1)">上一页</button>
-                                <span class="da-page-info">第 {{ mgrCustomers.page }} 页</span>
-                                <button class="da-page-btn" :disabled="mgrCustomers.page*20 >= mgrCustomers.total" @click="loadManagerCustomers(mgrCustomers.page+1)">下一页</button>
+                            <div class="wb-pager" v-if="mgrOrders.total > 15">
+                                <button class="da-page-btn" :disabled="mgrOrders.page<=1" @click="loadManagerOrders(mgrOrders.page-1)">上一页</button>
+                                <span class="da-page-info">第 {{ mgrOrders.page }} 页</span>
+                                <button class="da-page-btn" :disabled="mgrOrders.page*15 >= mgrOrders.total" @click="loadManagerOrders(mgrOrders.page+1)">下一页</button>
                             </div>
                         </div>
                     </div>
-                </section>
+                </div>
+
+                <!-- T5 客户价值：姓名/电话/标签/累计单量/最近到店 → 详情 -->
+                <div v-show="mgrTab==='t5'" class="da-panel wb-page">
+                    <div class="da-panel-title"><i class="fas fa-crown"></i> 客户价值（{{ mgrCustomers.total }} 人）· 点击行查看客户详情</div>
+                    <div class="da-panel-body wb-scroll">
+                        <table v-if="mgrCustomers.customers.length" class="wb-table wb-table-hover">
+                            <thead><tr><th>客户</th><th>电话</th><th>标签</th><th>累计单量</th><th>最近到店</th></tr></thead>
+                            <tbody>
+                                <tr v-for="c in mgrCustomers.customers" :key="c.customer_id" @click="openMgrCustomerDetail(c.customer_id)">
+                                    <td><span class="wb-avatar">{{ avatarChar(c.name) }}</span><b>{{ c.name }}</b></td>
+                                    <td>{{ c.phone }}</td>
+                                    <td><span class="da-badge" :class="tagClass(c.tag)">{{ c.tag }}</span></td>
+                                    <td>{{ formatNum(c.total_rentals) }} 单</td>
+                                    <td>{{ c.last_date }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="wb-pager" v-if="mgrCustomers.total > 15">
+                            <button class="da-page-btn" :disabled="mgrCustomers.page<=1" @click="loadManagerCustomers(mgrCustomers.page-1)">上一页</button>
+                            <span class="da-page-info">第 {{ mgrCustomers.page }} 页</span>
+                            <button class="da-page-btn" :disabled="mgrCustomers.page*15 >= mgrCustomers.total" @click="loadManagerCustomers(mgrCustomers.page+1)">下一页</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- T6 影片目录：片名/分类/评级/费率/在架库存/热销标记 → 卡片 -->
+                <div v-show="mgrTab==='t6'" class="da-panel wb-page">
+                    <div class="da-panel-title">
+                        <i class="fas fa-film"></i> 影片目录（{{ mgrFilms.total }} 部）
+                        <span class="wb-films-search">
+                            <input v-model="mgrFilms.keyword" class="da-manage-search" placeholder="搜索片名..." @keyup.enter="searchMgrCatalog" />
+                            <button class="da-btn da-btn-outline da-btn-sm" @click="searchMgrCatalog">搜索</button>
+                        </span>
+                    </div>
+                    <div class="da-panel-body wb-scroll">
+                        <table v-if="mgrFilms.films.length" class="wb-table wb-table-hover">
+                            <thead><tr><th>片名</th><th>分类</th><th>评级</th><th>费率</th><th>在架库存</th><th>热度</th></tr></thead>
+                            <tbody>
+                                <tr v-for="f in mgrFilms.films" :key="f.film_id" @click="openMgrFilmCard(f.film_id)">
+                                    <td>《{{ f.title }}》<span v-if="f.hot" class="wb-hot">🔥 热销</span></td>
+                                    <td><span class="da-badge da-badge-info">{{ f.category }}</span></td>
+                                    <td>{{ f.rating }}</td>
+                                    <td class="da-td-money">${{ formatMoney(f.rental_rate) }}</td>
+                                    <td>在架 {{ f.stock }} · 可租 {{ f.available }}</td>
+                                    <td>{{ f.flow30d }} 次/30天</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="wb-pager" v-if="mgrFilms.total > 15">
+                            <button class="da-page-btn" :disabled="mgrFilms.page<=1" @click="loadManagerFilms(mgrFilms.page-1)">上一页</button>
+                            <span class="da-page-info">第 {{ mgrFilms.page }} 页</span>
+                            <button class="da-page-btn" :disabled="mgrFilms.page*15 >= mgrFilms.total" @click="loadManagerFilms(mgrFilms.page+1)">下一页</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- T3 员工明细弹窗（日趋势 + 经手超期数） -->
+                <div v-if="staffDetailVisible" class="da-modal-mask" @click.self="staffDetailVisible=false">
+                    <div class="da-modal">
+                        <div class="da-modal-header">
+                            <h3><i class="fas fa-user-tie"></i> 员工明细 · {{ staffDetail ? (staffDetail.user.nickname || staffDetail.user.username) : '' }}</h3>
+                            <button class="da-modal-close" @click="staffDetailVisible=false"><i class="fas fa-xmark"></i></button>
+                        </div>
+                        <div class="da-modal-body" v-if="staffDetail">
+                            <div class="wb-detail-grid">
+                                <div class="wb-detail-item"><span class="wb-detail-label">经手超期单</span><b class="da-badge da-badge-off">{{ staffDetail.overdueCount }} 单</b></div>
+                                <div class="wb-detail-item"><span class="wb-detail-label">经手在租单</span><b class="da-badge da-badge-info">{{ staffDetail.activeCount }} 单</b></div>
+                            </div>
+                            <div class="wb-detail-sub"><i class="fas fa-chart-line"></i> 近 14 天日趋势</div>
+                            <div v-if="staffDetail.trend14d.length" class="da-bar-chart">
+                                <div v-for="(d, i) in staffDetail.trend14d" :key="d.d + i" class="da-bar-col">
+                                    <div class="da-bar-stack">
+                                        <div class="da-bar-fill" :style="{ height: Math.max(2, (Number(d.n) / staffTrendMax) * 100) + '%' }">
+                                            <span class="da-bar-tooltip">{{ d.d }}<br>租赁: {{ d.n }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="da-bar-label">{{ String(d.d).slice(5) }}</div>
+                                </div>
+                            </div>
+                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 近 14 天暂无数据</div>
+                        </div>
+                        <div class="da-modal-footer">
+                            <button class="da-btn da-btn-outline" @click="staffDetailVisible=false">关闭</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- T4 经理兜底作废（原因必填下拉） -->
+                <div v-if="mgrCancelVisible" class="da-modal-mask" @click.self="mgrCancelVisible=false">
+                    <div class="da-modal da-modal-sm">
+                        <div class="da-modal-header">
+                            <h3><i class="fas fa-ban"></i> 作废订单 #{{ mgrCancelRentalId }}</h3>
+                            <button class="da-modal-close" @click="mgrCancelVisible=false"><i class="fas fa-xmark"></i></button>
+                        </div>
+                        <div class="da-modal-body">
+                            <div class="da-form-row">
+                                <label class="da-form-label"><span class="da-form-req">*</span>作废原因</label>
+                                <select v-model="mgrCancelReason" class="da-form-input">
+                                    <option value="">请选择原因</option>
+                                    <option v-for="r in MGR_CANCEL_REASONS" :key="r" :value="r">{{ r }}</option>
+                                </select>
+                            </div>
+                            <p class="wb-reg-hint">经理兜底作废：本管辖范围内未归还订单均可作废（不限天数），作废后订单灰显留痕并计入审计。</p>
+                        </div>
+                        <div class="da-modal-footer">
+                            <button class="da-btn da-btn-outline" @click="mgrCancelVisible=false">取消</button>
+                            <button class="da-btn da-btn-danger" :disabled="mgrCancelling || !mgrCancelReason" @click="submitMgrCancel">
+                                <i class="fas fa-spinner fa-spin" v-if="mgrCancelling"></i>{{ mgrCancelling ? '作废中...' : '确认作废' }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- T5 客户详情弹窗（scope 口径） -->
+                <div v-if="mgrCustomerDetailVisible" class="da-modal-mask" @click.self="mgrCustomerDetailVisible=false">
+                    <div class="da-modal">
+                        <div class="da-modal-header">
+                            <h3><i class="fas fa-user"></i> 客户详情</h3>
+                            <button class="da-modal-close" @click="mgrCustomerDetailVisible=false"><i class="fas fa-xmark"></i></button>
+                        </div>
+                        <div class="da-modal-body" v-if="mgrCustomerDetail">
+                            <div class="wb-cust-card">
+                                <div class="wb-cust-avatar">{{ avatarChar(mgrCustomerDetail.customer.name) }}</div>
+                                <div class="wb-cust-info">
+                                    <div class="wb-cust-name">{{ mgrCustomerDetail.customer.name }}
+                                        <span class="da-badge" :class="tagClass(mgrCustomerDetail.customer.tag)">{{ mgrCustomerDetail.customer.tag }}</span>
+                                    </div>
+                                    <div class="wb-cust-meta">📞 {{ mgrCustomerDetail.customer.phone }} · 📍 {{ mgrCustomerDetail.customer.city }}</div>
+                                </div>
+                            </div>
+                            <div class="wb-detail-grid">
+                                <div class="wb-detail-item"><span class="wb-detail-label">累计单量</span><b>{{ formatNum(mgrCustomerDetail.customer.total_rentals) }} 单</b></div>
+                                <div class="wb-detail-item"><span class="wb-detail-label">累计消费</span><b class="da-td-money">${{ formatMoney(mgrCustomerDetail.customer.total_spent) }}</b></div>
+                                <div class="wb-detail-item"><span class="wb-detail-label">常用分类</span>{{ mgrCustomerDetail.customer.fav_categories.join('、') || '—' }}</div>
+                                <div class="wb-detail-item"><span class="wb-detail-label">最近到店</span>{{ mgrCustomerDetail.customer.last_date }}</div>
+                            </div>
+                            <div class="wb-detail-sub"><i class="fas fa-history"></i> 最近租赁</div>
+                            <table v-if="mgrCustomerDetail.recent.length" class="wb-table">
+                                <thead><tr><th>单号</th><th>影片</th><th>借出日</th><th>状态</th></tr></thead>
+                                <tbody>
+                                    <tr v-for="r in mgrCustomerDetail.recent" :key="r.rental_id">
+                                        <td>#{{ r.rental_id }}</td>
+                                        <td>《{{ r.film_title }}》</td>
+                                        <td>{{ r.rental_date }}</td>
+                                        <td><span class="da-badge" :class="orderStatusClass(r.status)">{{ r.status }}</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无租赁记录</div>
+                        </div>
+                        <div class="da-modal-footer">
+                            <button class="da-btn da-btn-outline" @click="mgrCustomerDetailVisible=false">关闭</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- T6 影片卡片弹窗 -->
+                <div v-if="mgrFilmCardVisible" class="da-modal-mask" @click.self="mgrFilmCardVisible=false">
+                    <div class="da-modal da-modal-sm">
+                        <div class="da-modal-header">
+                            <h3><i class="fas fa-film"></i> 影片卡片</h3>
+                            <button class="da-modal-close" @click="mgrFilmCardVisible=false"><i class="fas fa-xmark"></i></button>
+                        </div>
+                        <div class="da-modal-body" v-if="mgrFilmCard">
+                            <div class="wb-film-card-title">《{{ mgrFilmCard.title }}》<span v-if="mgrFilmCard.hot" class="wb-hot">🔥 热销</span></div>
+                            <div class="wb-film-card-meta">
+                                <span class="da-badge da-badge-info" v-for="c in mgrFilmCard.categories" :key="c">{{ c }}</span>
+                                <span class="da-badge da-badge-gray">{{ mgrFilmCard.rating }}</span>
+                                <span class="da-badge da-badge-gray">{{ mgrFilmCard.release_year }} 年</span>
+                                <span class="da-badge da-badge-gray">{{ mgrFilmCard.length }} 分钟</span>
+                            </div>
+                            <p class="wb-film-desc">{{ mgrFilmCard.description }}</p>
+                            <div class="wb-detail-grid">
+                                <div class="wb-detail-item"><span class="wb-detail-label">主演</span>{{ mgrFilmCard.actors.join('、') }}</div>
+                                <div class="wb-detail-item"><span class="wb-detail-label">费率</span><b class="da-td-money">${{ formatMoney(mgrFilmCard.rental_rate) }}</b></div>
+                                <div class="wb-detail-item"><span class="wb-detail-label">在架库存</span>在架 {{ mgrFilmCard.stock }} · 可租 {{ mgrFilmCard.available }}</div>
+                                <div class="wb-detail-item"><span class="wb-detail-label">近30天流转</span>{{ mgrFilmCard.flow30d }} 次</div>
+                            </div>
+                        </div>
+                        <div class="da-modal-footer">
+                            <button class="da-btn da-btn-outline" @click="mgrFilmCardVisible=false">关闭</button>
+                        </div>
+                    </div>
+                </div>
             </template>
+
             <template v-else>
                 <section class="da-db-metrics">
                     <div class="da-metric-card" v-for="m in metricCards" :key="m.key">
