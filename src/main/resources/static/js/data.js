@@ -322,7 +322,7 @@ createApp({
 
         // ===== INIT =====
         onMounted(async () => {
-            const user = await DA.requireAdmin();
+            const user = await DA.requireAuth();
             if (!user) return;
             const headerHost = document.getElementById('da-header-host');
             if (headerHost) {
