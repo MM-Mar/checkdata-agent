@@ -47,7 +47,8 @@ d = r["data"]
 print(f"   greeting={d['nickname']} dept={d['deptName']} quick={d['quick']}")
 print(f"   recentRentals[0]={d['recentRentals'][0] if d['recentRentals'] else None}")
 check("工作台返回问候+部门", d["nickname"] == "上海销售员" and d["deptName"] == "上海销售部", f"{d['nickname']}/{d['deptName']}")
-check("快捷统计在租>100", num(d["quick"]["active"]) > 100, f"active={d['quick']['active']}")
+# 注：C4 热度加权 + "每拷贝单租"修正后，sh_sales 在租约 67 单（此前 113）
+check("快捷统计在租>50", num(d["quick"]["active"]) > 50, f"active={d['quick']['active']}")
 check("最近租赁带状态徽章", len(d["recentRentals"]) > 0 and "status" in d["recentRentals"][0])
 check("最近订单金额可见(本人)", len(d["recentPayments"]) > 0 and d["recentPayments"][0]["amount"] is not None)
 
@@ -55,7 +56,7 @@ print("\n== W3 待办催还 ==")
 st, r = req("GET", "/data/biz/employee/tasks", emp)
 d = r["data"]
 print(f"   overdueTotal={d['overdueTotal']} activeTotal={d['activeTotal']} first={d['overdue'][0] if d['overdue'] else None}")
-check("超期催还清单>100 单", num(d["overdueTotal"]) > 100, f"got {d['overdueTotal']}")
+check("超期催还清单>50 单", num(d["overdueTotal"]) > 50, f"got {d['overdueTotal']}")
 check("超期单按天数倒序", num(d["overdue"][0]["overdue_days"]) >= num(d["overdue"][-1]["overdue_days"]),
       f"{d['overdue'][0]['overdue_days']} vs {d['overdue'][-1]['overdue_days']}")
 
