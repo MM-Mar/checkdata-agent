@@ -875,3 +875,24 @@
     gap: 6px;
 }
 .da-btn-danger:hover { background: #dc2626; }
+
+/* ===== 数据管理台优化新增（branch5 P2） ===== */
+.da-manage-group-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--da-text-tertiary);
+    padding: 10px 10px 4px;
+    letter-spacing: 0.5px;
+}
+.da-chart-legend { font-size: 12px; font-weight: 400; margin-left: auto; display: inline-flex; gap: 12px; }
+.da-legend-item { display: inline-flex; align-items: center; gap: 4px; color: var(--da-text-secondary); }
+.da-legend-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.da-legend-rental { background: #4facfe; }
+.da-legend-rev { background: #43e97b; }
+.da-bar-stack { display: flex; align-items: flex-end; gap: 3px; height: 100%; justify-content: center; }
+.da-bar-fill-rental { background: linear-gradient(180deg, #4facfe, #3b82f6); }
+.da-bar-fill-rev { background: linear-gradient(180deg, #43e97b, #22c55e); }
+.da-bar-col { min-width: 30px; }
+.da-rank-sub { font-size: 11px; opacity: 0.75; }
+.da-import-errors { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: #ef4444; line-height: 1.7; }
+.da-import-errors li { word-break: break-all; }
