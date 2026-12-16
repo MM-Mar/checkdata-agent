@@ -11,6 +11,7 @@ import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -185,6 +186,14 @@ public class TableQueryService {
     private final DataScopeRewriter dataScopeRewriter;
     private final DataScopeResolver dataScopeResolver;
 
+    /**
+     * 业务数据快照日（application.yml data-admin.snapshot-date）。
+     * 快照日之前的历史租赁按快照日计算超期（而非 NOW()），之后的按当前时间。
+     */
+    @Value("${data-admin.snapshot-date:2006-02-14}")
+    private String snapshotDate;
+    private java.time.LocalDateTime snapshotDateTime;
+
     public TableQueryService(
             @Qualifier("jdbcTemplate") JdbcTemplate jdbc,
             DataSource dataSource,
@@ -222,6 +231,12 @@ public class TableQueryService {
 
     @PostConstruct
     public void init() {
+        try {
+            snapshotDateTime = java.time.LocalDate.parse(snapshotDate).atTime(23, 59, 59);
+        } catch (Exception e) {
+            log.warn("invalid data-admin.snapshot-date: {}, fallback 2006-02-14", snapshotDate);
+            snapshotDateTime = java.time.LocalDate.parse("2006-02-14").atTime(23, 59, 59);
+        }
         for (String t : ALLOWED_TABLES) {
             try {
                 schemaCache.put(t, loadColumns(t));
@@ -581,14 +596,18 @@ public class TableQueryService {
             } catch (Exception ignore) {}
         }
         Map<Object, String> filmMap = new HashMap<>();
+        Map<Object, Integer> filmDurMap = new HashMap<>();
         if (!inventoryIds.isEmpty()) {
             try {
                 String ph = String.join(",", java.util.Collections.nCopies(inventoryIds.size(), "?"));
                 List<Map<String, Object>> invRows = jdbc.queryForList(
-                    "SELECT i.inventory_id, f.title FROM inventory i JOIN film f ON i.film_id=f.film_id WHERE i.inventory_id IN (" + ph + ")",
+                    "SELECT i.inventory_id, f.title, f.rental_duration FROM inventory i JOIN film f ON i.film_id=f.film_id WHERE i.inventory_id IN (" + ph + ")",
                     inventoryIds.toArray());
                 for (Map<String, Object> ir : invRows) {
                     filmMap.put(ir.get("inventory_id"), String.valueOf(ir.get("title")));
+                    if (ir.get("rental_duration") != null) {
+                        filmDurMap.put(ir.get("inventory_id"), ((Number) ir.get("rental_duration")).intValue());
+                    }
                 }
             } catch (Exception ignore) {}
         }
@@ -599,16 +618,18 @@ public class TableQueryService {
             r.put("film_title", filmMap.getOrDefault(iid, ""));
             Object rd = r.get("return_date");
             Object rentDate = r.get("rental_date");
-            Object dur = r.get("rental_duration");
+            // 租赁期来自 film.rental_duration（rental 表本身没有该列，此前超期从未真正计算）
+            Integer dur = filmDurMap.get(iid);
             if (rd == null) {
                 r.put("status", "在租中");
                 long overdue = 0;
                 try {
                     if (rentDate != null && dur != null) {
                         java.time.LocalDateTime rent = toLocalDateTime(rentDate);
-                        int days = ((Number) dur).intValue();
-                        java.time.LocalDateTime deadline = rent.plusDays(days);
-                        long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(deadline, java.time.LocalDateTime.now());
+                        java.time.LocalDateTime deadline = rent.plusDays(dur);
+                        // 历史行（快照日前）按快照日算超期，快照日后的行按当前时间算
+                        java.time.LocalDateTime ref = rent.isBefore(snapshotDateTime) ? snapshotDateTime : java.time.LocalDateTime.now();
+                        long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(deadline, ref);
                         if (daysBetween > 0) {
                             overdue = daysBetween;
                             r.put("status", "超期 " + overdue + " 天");
@@ -1178,7 +1199,8 @@ public class TableQueryService {
         catch (Exception e) { r.put("activeRentals", 0L); }
 
         try {
-            String sql = "SELECT DATE_FORMAT(payment_date, '%Y-%m') AS m, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev FROM payment GROUP BY m ORDER BY m DESC LIMIT 12";
+            // 数据期最后 12 个月（升序展示），口径随真实数据期而非"近30天"
+            String sql = "SELECT * FROM (SELECT DATE_FORMAT(payment_date, '%Y-%m') AS m, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS rev FROM payment GROUP BY m ORDER BY m DESC LIMIT 12) t ORDER BY m ASC";
             List<Map<String, Object>> trends = jdbc.queryForList(rewriteWithScope(sql));
             List<Map<String, Object>> trendList = new ArrayList<>();
             for (Map<String, Object> t : trends) {
@@ -1188,8 +1210,21 @@ public class TableQueryService {
                 item.put("revenue", t.get("rev"));
                 trendList.add(item);
             }
-            r.put("trend30d", trendList);
-        } catch (Exception e) { r.put("trend30d", List.of()); }
+            r.put("trendMonthly", trendList);
+        } catch (Exception e) { r.put("trendMonthly", List.of()); }
+
+        try {
+            Map<String, Object> range = jdbc.queryForMap(rewriteWithScope("SELECT MIN(payment_date) AS min_d, MAX(payment_date) AS max_d FROM payment"));
+            java.time.format.DateTimeFormatter mf = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM");
+            java.time.LocalDateTime minD = toLocalDateTime(range.get("min_d"));
+            java.time.LocalDateTime maxD = toLocalDateTime(range.get("max_d"));
+            r.put("periodStart", minD != null ? minD.format(mf) : "");
+            r.put("periodEnd", maxD != null ? maxD.format(mf) : "");
+        } catch (Exception e) {
+            r.put("periodStart", "");
+            r.put("periodEnd", "");
+        }
+        r.put("snapshotDate", snapshotDate);
 
         try {
             String rdSql = "SELECT rating, COUNT(*) AS cnt FROM film GROUP BY rating ORDER BY FIELD(rating,'G','PG','PG-13','R','NC-17')";

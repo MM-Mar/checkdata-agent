@@ -18,6 +18,8 @@
                 <h2><i class="fas fa-chart-column"></i> 业务数据</h2>
                 <span class="da-db-meta" v-if="overview && activeTab==='dashboard'">
                     <i class="fas fa-clock"></i> 租赁业务运营核心指标
+                    <template v-if="overview.periodStart"> · 数据期 {{ overview.periodStart }} ~ {{ overview.periodEnd }}</template>
+                    <template v-if="overview.snapshotDate"> · 历史快照 {{ overview.snapshotDate }}</template>
                 </span>
             </div>
             <button v-if="activeTab==='dashboard'" class="da-db-refresh" @click="loadOverview" :disabled="loading">
@@ -89,16 +91,16 @@
 
                 <section class="da-db-row">
                     <div class="da-panel da-panel-chart">
-                        <div class="da-panel-title"><i class="fas fa-chart-bar"></i> 近 30 天租赁趋势</div>
+                        <div class="da-panel-title"><i class="fas fa-chart-bar"></i> 租赁月度趋势</div>
                         <div class="da-panel-body">
-                            <div v-if="overview.trend30d && overview.trend30d.length" class="da-bar-chart">
-                                <div v-for="(d, i) in overview.trend30d" :key="d.day + i" class="da-bar-col">
+                            <div v-if="overview.trendMonthly && overview.trendMonthly.length" class="da-bar-chart">
+                                <div v-for="(d, i) in overview.trendMonthly" :key="d.day + i" class="da-bar-col">
                                     <div class="da-bar-stack">
                                         <div class="da-bar-fill" :style="{ height: barHeight(d.rentals) + '%' }">
-                                            <span class="da-bar-tooltip">{{ d.day }}<br>租赁: {{ d.rentals }}</span>
+                                            <span class="da-bar-tooltip">{{ d.day }}<br>租赁: {{ d.rentals }}<br>营收: ${{ formatMoney(d.revenue) }}</span>
                                         </div>
                                     </div>
-                                    <div class="da-bar-label">{{ formatShortDate(d.day) }}</div>
+                                    <div class="da-bar-label">{{ d.day }}</div>
                                 </div>
                             </div>
                             <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
