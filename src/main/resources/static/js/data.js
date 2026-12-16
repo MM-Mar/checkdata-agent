@@ -45,9 +45,9 @@ createApp({
             return Math.max(2, (Number(v) / trendMax.value) * 100);
         };
         const trendMax = computed(() => {
-            if (!overview.value || !overview.value.trend30d) return 1;
+            if (!overview.value || !overview.value.trendMonthly) return 1;
             let max = 1;
-            overview.value.trend30d.forEach(d => { const v = Number(d.rentals); if (v > max) max = v; });
+            overview.value.trendMonthly.forEach(d => { const v = Number(d.rentals); if (v > max) max = v; });
             return max;
         });
         const ratingMax = computed(() => {
@@ -74,7 +74,10 @@ createApp({
                             rentals: Number(d.rentals) || 0,
                             activeRentals: Number(d.activeRentals) || 0,
                         },
-                        trend30d: (d.trend30d || []).map(x => ({ day: x.month || x.day, rentals: x.rentals, revenue: x.revenue })),
+                        trendMonthly: (d.trendMonthly || d.trend30d || []).map(x => ({ day: x.month || x.day, rentals: x.rentals, revenue: x.revenue })),
+                        periodStart: d.periodStart || '',
+                        periodEnd: d.periodEnd || '',
+                        snapshotDate: d.snapshotDate || '',
                         ratingDistribution: d.ratingDistribution || [],
                         topFilms: (d.topFilms || []).map(x => ({ title: x.title, rental_count: x.rentals || x.rental_count })),
                         topCustomers: (d.topCustomers || []).map(x => {
