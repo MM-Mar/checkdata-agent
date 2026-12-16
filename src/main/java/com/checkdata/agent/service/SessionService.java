@@ -48,21 +48,19 @@ public class SessionService {
 
     /**
      * 列出会话（按最近活跃倒序，按 conversationId 聚合，分页返回）。
+     * 对话记录严格按用户隔离（admin 也不例外）——全局审计视图走 /conversations 对话轮次管理页。
      */
     public ConversationPage listConversations(Integer page, Integer size) {
         int p = page == null || page < 0 ? 0 : page;
         int s = size == null || size <= 0 ? DEFAULT_PAGE_SIZE : size;
 
-        boolean isAdmin = StpUtil.isLogin() && StpUtil.hasRole("admin");
         String currentUserId = currentUserIdOrNull();
-        if (currentUserId == null && !isAdmin) {
+        if (currentUserId == null) {
             return ConversationPage.empty(p, s);
         }
 
         LambdaQueryWrapper<CheckdataConversation> wrapper = new LambdaQueryWrapper<>();
-        if (!isAdmin) {
-            wrapper.eq(CheckdataConversation::getUserId, currentUserId);
-        }
+        wrapper.eq(CheckdataConversation::getUserId, currentUserId);
         wrapper.orderByDesc(CheckdataConversation::getCreatedAt);
         List<CheckdataConversation> all = conversationMapper.selectList(wrapper);
         if (all.isEmpty()) {
@@ -99,19 +97,17 @@ public class SessionService {
 
     /**
      * 查询会话详情（包含所有问答轮次，按时间正序）。
+     * 严格按用户隔离（admin 也不例外）。
      */
     public ConversationDetailVO getConversation(String conversationId) {
-        boolean isAdmin = StpUtil.isLogin() && StpUtil.hasRole("admin");
         String currentUserId = currentUserIdOrNull();
-        if (currentUserId == null && !isAdmin) {
+        if (currentUserId == null) {
             return null;
         }
 
         LambdaQueryWrapper<CheckdataConversation> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(CheckdataConversation::getConversationId, conversationId);
-        if (!isAdmin) {
-            wrapper.eq(CheckdataConversation::getUserId, currentUserId);
-        }
+        wrapper.eq(CheckdataConversation::getUserId, currentUserId);
         wrapper.orderByAsc(CheckdataConversation::getCreatedAt);
         List<CheckdataConversation> sessions = conversationMapper.selectList(wrapper);
         if (sessions.isEmpty()) {
@@ -281,19 +277,16 @@ public class SessionService {
     }
 
     /**
-     * 删除会话（仅当前用户自己的）。
+     * 删除会话（仅当前用户自己的；admin 也不例外，全局清理走数据管理台）。
      */
     public boolean deleteConversation(String conversationId) {
-        boolean isAdmin = StpUtil.isLogin() && StpUtil.hasRole("admin");
         String currentUserId = currentUserIdOrNull();
-        if (currentUserId == null && !isAdmin) {
+        if (currentUserId == null) {
             return false;
         }
         LambdaQueryWrapper<CheckdataConversation> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(CheckdataConversation::getConversationId, conversationId);
-        if (!isAdmin) {
-            wrapper.eq(CheckdataConversation::getUserId, currentUserId);
-        }
+        wrapper.eq(CheckdataConversation::getUserId, currentUserId);
         int deleted = conversationMapper.delete(wrapper);
         sessionMapper.delete(
                 new LambdaQueryWrapper<CheckdataSession>()
