@@ -290,6 +290,50 @@ createApp({
         });
         const mgrBarHeight = (v) => v ? Math.max(2, (Number(v) / mgrTrendMax.value) * 100) : 2;
 
+        // ===== ANALYST CONSOLE（分析师分析台） =====
+        const isAnalyst = ref(false);
+        const anlyCompare = ref(null);        // { scopeDepts, departments:[{deptName,rentals,revenue,avgAmount}] }
+        const anlyCategories = ref([]);        // [{category,rentals,revenue,share}]
+        const anlyBands = ref([]);             // [{band,films,rentals,revenue}]
+
+        const loadAnalyst = async () => {
+            try {
+                const r1 = await DA.apiGet('/data/biz/analyst/compare');
+                if (r1 && r1.code === 200) anlyCompare.value = r1.data;
+                const r2 = await DA.apiGet('/data/biz/analyst/categories');
+                if (r2 && r2.code === 200) anlyCategories.value = r2.data.categories || [];
+                const r3 = await DA.apiGet('/data/biz/analyst/pricebands');
+                if (r3 && r3.code === 200) anlyBands.value = r3.data.bands || [];
+            } catch (e) { console.error('analyst load fail', e); }
+        };
+
+        // ===== MARKET CONSOLE（市场选品台） =====
+        const isMarket = ref(false);
+        const mktHot = ref([]);
+        const mktStock = ref({ films: [], total: 0, page: 1 });
+        const mktEra = ref([]);
+
+        const loadMarketStock = async (page = 1) => {
+            try {
+                const r = await DA.apiGet('/data/biz/market/stock', { page, size: 20 });
+                if (r && r.code === 200) {
+                    mktStock.value = { films: r.data.films || [], total: Number(r.data.total) || 0, page };
+                }
+            } catch (e) { console.error('stock fail', e); }
+        };
+        const loadMarket = async () => {
+            try {
+                const r1 = await DA.apiGet('/data/biz/market/hot');
+                if (r1 && r1.code === 200) mktHot.value = r1.data.hotFilms || [];
+                const r2 = await DA.apiGet('/data/biz/market/era');
+                if (r2 && r2.code === 200) mktEra.value = r2.data.eras || [];
+                const r3 = await DA.apiGet('/data/biz/analyst/pricebands');
+                if (r3 && r3.code === 200) anlyBands.value = r3.data.bands || [];
+                await loadMarketStock(mktStock.value.page || 1);
+            } catch (e) { console.error('market load fail', e); }
+        };
+        const stockFlagCls = (flag) => ({ '热销': 'da-badge-on', '滞销': 'da-badge-off', '缺货': 'da-badge-gray', '正常': 'da-badge-info' }[flag] || '');
+
         // ===== MANAGE =====
         const tables = ref([]);
         const selectedTable = ref('');
@@ -590,6 +634,10 @@ createApp({
                 && user.roles.some(r => r && r.code === 'employee');
             isManager.value = !isAdmin.value && Array.isArray(user.roles)
                 && user.roles.some(r => r && r.code === 'manager');
+            isAnalyst.value = !isAdmin.value && Array.isArray(user.roles)
+                && user.roles.some(r => r && r.code === 'analyst');
+            isMarket.value = !isAdmin.value && Array.isArray(user.roles)
+                && user.roles.some(r => r && r.code === 'market_staff');
             if (isAdmin.value) loadScopeRefs();
             await loadOverview();
             await loadTables();
@@ -598,6 +646,8 @@ createApp({
                 await loadManagerScopes();
                 await refreshManager();
             }
+            if (isAnalyst.value) await loadAnalyst();
+            if (isMarket.value) await loadMarket();
         });
 
         return {
@@ -619,7 +669,9 @@ createApp({
             orderFilmKw, orderFilmList, orderSelFilm, ordering,
             searchOrderCustomers, searchOrderFilms, openOrder, submitOrder, markReturn,
             isManager, mgrScopes, mgrSelDept, mgrOverview, mgrOrders, mgrCustomers,
-            onManagerScopeChange, loadManagerCustomers, momCls, mgrTrendMax, mgrBarHeight
+            onManagerScopeChange, loadManagerCustomers, momCls, mgrTrendMax, mgrBarHeight,
+            isAnalyst, anlyCompare, anlyCategories, anlyBands, loadAnalyst,
+            isMarket, mktHot, mktStock, mktEra, loadMarket, loadMarketStock, stockFlagCls
         };
     }
 }).mount('#da-data-app');

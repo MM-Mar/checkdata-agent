@@ -194,6 +194,33 @@ UPDATE rental SET return_date =
        ELSE DATE_ADD(rental_date, INTERVAL (FLOOR(RAND() * 3) + 1) DAY) END
 WHERE rental_id > 16049;
 
+-- 业务语义修正：同一拷贝同时只能被租一次，重复在租的旧单补归还日（保留每拷贝最新一条在租）
+UPDATE rental r JOIN (
+  SELECT inventory_id, MAX(rental_id) AS keep_id FROM rental
+  WHERE return_date IS NULL AND rental_id > 16049 GROUP BY inventory_id
+) k ON r.inventory_id = k.inventory_id
+SET r.return_date = DATE_ADD(r.rental_date, INTERVAL (FLOOR(RAND() * 3) + 1) DAY)
+WHERE r.return_date IS NULL AND r.rental_id > 16049 AND r.rental_id <> k.keep_id;
+
+-- C4 热度加权（D3 确认）：40% 租赁重定向到前 20 部热片（inventory 4582~4661），
+-- 打破均匀分布，让热映排行/分类/价格带出现真实分化；rental_date 每行唯一，唯一键不会碰撞
+UPDATE rental SET inventory_id = 4582 + FLOOR(RAND() * 80)
+WHERE rental_id > 16049 AND RAND() < 0.4;
+
+-- 重定向后再次保证"同一拷贝一条在租"
+UPDATE rental r JOIN (
+  SELECT inventory_id, MAX(rental_id) AS keep_id FROM rental
+  WHERE return_date IS NULL AND rental_id > 16049 GROUP BY inventory_id
+) k ON r.inventory_id = k.inventory_id
+SET r.return_date = DATE_ADD(r.rental_date, INTERVAL (FLOOR(RAND() * 3) + 1) DAY)
+WHERE r.return_date IS NULL AND r.rental_id > 16049 AND r.rental_id <> k.keep_id;
+
+-- 重定向后支付金额与新影片费率对齐
+UPDATE payment p JOIN rental r ON p.rental_id = r.rental_id
+JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id
+SET p.amount = f.rental_rate
+WHERE r.rental_id > 16049;
+
 -- ---------- 10. 支付 15,600（与租赁 1:1，金额=影片租赁费率，payment_id = rental_id + 32000） ----------
 INSERT IGNORE INTO payment (payment_id, customer_id, user_id, rental_id, amount, payment_date, dept_id)
 SELECT r.rental_id + 32000,
