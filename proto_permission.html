@@ -200,6 +200,13 @@ table.biz tr:hover td{background:#fafafa}
 .side-market{background:#fef3c7;border-right:3px solid #f59e0b}
 
 .lock-chip{display:inline-block;background:#fef3c7;color:#92400e;padding:4px 10px;border-radius:6px;font-size:12px;font-family:monospace;border:1px solid #fbbf24;margin-left:4px}
+
+.dept-tree .dept-l1 td:first-child::before{content:'📁';margin-right:2px}
+.dept-tree .dept-l2 td:first-child::before{content:'📂';margin-right:2px}
+.dept-tree .dept-l3 td:first-child::before{content:'📄';margin-right:2px}
+.dept-tree tr.dept-l1 td{background:#f0f9ff}
+.dept-tree tr.dept-l2 td{background:#fefce8}
+.dept-tree tr.dept-l3 td{background:#fafafa}
 </style>
 </head>
 <body>
@@ -589,6 +596,7 @@ function adminPermConfig() {
   const rows = [
     { table: 'customer', col: 'email', roles: ['manager','analyst','employee'], method: 'mask_first_char' },
     { table: 'payment', col: 'amount', roles: ['manager','analyst','employee'], method: 'replace_with_asterisks' },
+    { table: 'payment', col: 'amount', roles: ['market_staff'], method: 'visible', note: '选品定价需要' },
     { table: 'address', col: 'phone', roles: ['manager','analyst','employee'], method: 'mask_middle' },
     { table: 'staff', col: 'password', roles: ['all'], method: 'never_return' },
     { table: 'payment', col: 'dept_id', roles: ['manager','analyst'], method: 'filter_by_user_dept' },
@@ -682,7 +690,51 @@ function adminUsers() {
 }
 
 function adminDepts() {
-  return '<div class="toolbar"><div class="tb-title">🏢 部门管理</div></div><div style="padding:40px;text-align:center;color:#9ca3af">部门管理视图（略）</div>';
+  let h = '<div class="toolbar"><div class="tb-title">🏢 部门管理 <span class="tb-meta">20 个节点 · 3 个层级 · 6 个分公司 · 共挂载 18 个活跃用户</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-p">➕ 新建部门</button><button class="btn btn-o">📥 导入</button></div></div>';
+  h += '<div class="perm-bar info">💡 真实 sys_dept 表共 36 行（含历史已归档），活跃展示 20 节点。DEPT_AND_SUB 过滤按此树递归展开。</div>';
+  h += '<table class="biz dept-tree"><thead><tr><th style="width:32px"></th><th>部门节点</th><th>ID</th><th>层级</th><th>子部门数</th><th>挂载用户</th><th>data_scope 分布</th></tr></thead><tbody>';
+  // Render tree: root=100 (集团) -> 201/301 (大区) -> 210/220/230/310/320 (分公司) -> 叶子部门
+  function renderDeptRow(id, depth) {
+    const n = DEPT_TREE[id];
+    const indent = '&nbsp;&nbsp;'.repeat(depth);
+    const hasSubs = n.subs && n.subs.length > 0;
+    const leafUsers = {211:['sh_sales','mgr_test'],212:['sh_service'],213:['sh_market'],221:['hz_sales'],222:['hz_market'],223:['hz_service'],231:['nj_sales'],232:['nj_service'],233:['nj_market'],311:['gz_sales'],312:[],313:[]};
+    const users = leafUsers[id] || [];
+    // manager nodes have users too
+    if (id === 201) return ['mgr_test'];
+    if (id === 210) return ['sh_mgr'];
+    if (id === 201) return ['mgr_test'];
+    return leafUsers[id] || [];
+  }
+  // Level 0: root
+  h += '<tr class="dept-l0"><td></td><td><b>📁 ' + DEPT_TREE[100].name + '</b></td><td class="pk">100</td><td>L0</td><td>2</td><td class="pk">admin(1)</td><td><span class="badge badge-x">ALL</span></td></tr>';
+  // Level 1: 大区
+  [201,301].forEach(d1 => {
+    const n1 = DEPT_TREE[d1];
+    const d1users = d1===201 ? 'mgr_test(1)' : '—';
+    const d1scope = d1===201 ? '<span class="badge badge-b">DEPT_AND_SUB</span>' : '<span class="badge badge-b">DEPT_AND_SUB</span>';
+    h += '<tr class="dept-l1"><td></td><td>📁 ' + n1.name + '</td><td class="pk">' + d1 + '</td><td>L1</td><td>' + (n1.subs ? n1.subs.length : 0) + '</td><td class="pk">' + d1users + '</td><td>' + d1scope + '</td></tr>';
+    // Level 2: 分公司
+    (n1.subs || []).forEach(d2 => {
+      const n2 = DEPT_TREE[d2];
+      h += '<tr class="dept-l2"><td></td><td>&nbsp;&nbsp;📂 ' + n2.name + '</td><td class="pk">' + d2 + '</td><td>L2</td><td>' + (n2.subs ? n2.subs.length : 0) + '</td><td class="pk">—</td><td>—</td></tr>';
+      // Level 3: 叶子部门
+      (n2.subs || []).forEach(d3 => {
+        const n3 = DEPT_TREE[d3];
+        const d3users = renderDeptRow(d3, 3);
+        const userList = d3users.length ? d3users.join(', ') : '—';
+        let scopeTag = '';
+        if ([211,212,213].includes(d3)) scopeTag = '<span class="badge badge-g">DEPT / SELF</span>';
+        else if ([221,222,223].includes(d3)) scopeTag = '<span class="badge badge-g">DEPT / SELF</span>';
+        else scopeTag = '<span class="badge badge-g">DEPT</span>';
+        h += '<tr class="dept-l3"><td></td><td>&nbsp;&nbsp;&nbsp;&nbsp;📄 ' + n3.name + '</td><td class="pk">' + d3 + '</td><td>L3</td><td>0</td><td class="pk">' + userList + '</td><td>' + scopeTag + '</td></tr>';
+      });
+    });
+  });
+  h += '</tbody></table>';
+  h += '<div class="perm-bar info">💡 部门树是所有角色 data_scope 的基础：DEPT=精确 IN 叶子集合、DEPT_AND_SUB=递归展开 subtree、SELF=强制 WHERE user_id。</div>';
+  return h;
 }
 
 // ==================== MANAGER ====================
@@ -1149,9 +1201,9 @@ function empCustomers() {
   h += '<div class="emp-list-title">👥 我服务过的客户（仅我门店 + 我接触过的）</div>';
   h += '<table class="biz"><thead><tr><th>姓名</th><th>联系方式</th><th>上次租赁</th><th>状态</th></tr></thead><tbody>';
   [
-    ['MARY SMITH','mary***@...','BUCKET BROTHERHOOD 今天','<span class="badge badge-g">常客</span>'],
-    ['JENNIFER DAVIS','jenni***@...','RUGRATS SHARE 昨天','<span class="badge badge-b">活跃</span>'],
-    ['PATRICIA JOHNSON','pat***@...','ROCKETEER 2天前','<span class="badge badge-g">常客</span>']
+    ['MARY SMITH','mary***@sakila.org','BUCKET BROTHERHOOD 今天','<span class="badge badge-g">常客</span>'],
+    ['JENNIFER DAVIS','jenni***@sakila.org','RUGRATS SHARE 昨天','<span class="badge badge-b">活跃</span>'],
+    ['PATRICIA JOHNSON','pat***@sakila.org','ROCKETEER 2天前','<span class="badge badge-g">常客</span>']
   ].forEach(r => {
     h += '<tr><td><b>' + r[0] + '</b></td><td><span class="masked-val">' + r[1] + '</span></td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>';
   });
@@ -1174,7 +1226,7 @@ function empPerf() {
   h += '<div class="emp-quick-row">';
   h += '<div class="emp-quick"><div class="eq-icon q1" style="background:#dcfce7">🎟️</div><div><div class="eq-label">本月完成租赁</div><div class="eq-sub" style="font-weight:700;color:#10b981">47 笔</div></div></div>';
   h += '<div class="emp-quick"><div class="eq-icon q2" style="background:#fef3c7">💰</div><div><div class="eq-label">本月营收</div><div class="eq-sub" style="font-weight:700;color:#d97706">$188.53</div></div></div>';
-  h += '<div class="emp-quick"><div class="eq-icon q3" style="background:#dbeafe">⭐</div><div><div class="eq-label">部门排名</div><div class="eq-sub" style="font-weight:700;color:#2563eb">第 5 / 5 名</div></div></div>';
+  h += '<div class="emp-quick"><div class="eq-icon q3" style="background:#dbeafe">🎯</div><div><div class="eq-label">本月目标完成率</div><div class="eq-sub" style="font-weight:700;color:#2563eb">72%</div></div></div>';
   h += '</div>';
   h += '<div style="text-align:center;padding:30px;color:#9ca3af;font-size:12px">📈 详细业绩趋势图（略）</div>';
   return h;
