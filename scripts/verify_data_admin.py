@@ -39,9 +39,15 @@ def check(name, cond, detail=""):
         print(f"  [FAIL] {name}  {detail}")
 
 tokens = {}
-for u in ["admin", "sh_sales", "mgr_test", "sh_market", "analyst_test"]:
+for u in ["admin", "sh_sales", "mgr_test"]:
     tokens[u], info = login(u)
     print(f"login {u} ok, roles={[r['code'] for r in info['roles']]} scope={info['dataScope']}")
+
+# 角色组织瘦身（2026-12-17）：market/analyst 账号必须登录失败
+# 注：仅测 4 个（<5 失败锁定阈值，避免锁 IP 影响后续套件）
+for u in ["sh_market", "hz_market", "analyst_test", "cross_analyst"]:
+    st, r = req("POST", "/auth/login", body={"username": u, "password": "123456"})
+    check(f"已删账号 {u} 登录失败", st == 200 and r.get("code") != 200, f"st={st} r={r}")
 
 print("\n== 1. 表列表与可见行数 ==")
 st, r = req("GET", "/data/tables", tokens["admin"])
@@ -56,11 +62,6 @@ print("   employee 表:", [(t["name"], t.get("rows"), t.get("totalRows")) for t 
 st, r = req("GET", "/data/tables", tokens["mgr_test"])
 print("   manager 表数:", len(r["data"]), "payment 可见/全量:",
       [(t["rows"], t["totalRows"]) for t in r["data"] if t["name"] == "payment"])
-
-st, r = req("GET", "/data/tables", tokens["sh_market"])
-mkt = [t["name"] for t in r["data"]]
-check("market_staff 6 张表", len(mkt) == 6, f"got {mkt}")
-print("   market 表:", mkt)
 
 print("\n== 2. 看板 overview ==")
 st, r = req("GET", "/data/overview", tokens["admin"])
@@ -87,11 +88,11 @@ check("employee 个人租赁=演示集1/4约293", num(d["rentals"]) > 250 and nu
 check("employee 个人营收≈演示集1/4约600", num(d["totalRevenue"]) > 400 and num(d["totalRevenue"]) < 900,
       f"got {d['totalRevenue']}")
 
-print("\n== 3. market payment.amount 脱敏放行 ==")
-st, r = req("GET", "/data/payment/rows?page=1&size=2", tokens["sh_market"])
+print("\n== 3. payment.amount 脱敏（角色组织瘦身后：经理明细 ****） ==")
+st, r = req("GET", "/data/payment/rows?page=1&size=2", tokens["mgr_test"])
 rows = r["data"]["rows"]
-print("   market payment rows:", rows)
-check("market 看到真实金额(非****)", rows and any(isinstance(x.get("amount"), (int, float)) for x in rows), f"got {rows}")
+print("   manager payment rows:", rows)
+check("经理明细金额脱敏 ****", rows and all(not isinstance(x.get("amount"), (int, float)) for x in rows), f"got {rows}")
 
 st, r = req("GET", "/data/payment/rows?page=1&size=2", tokens["sh_sales"])
 print("   employee payment rows:", r["data"]["rows"])
@@ -129,7 +130,7 @@ st, r = req("POST", "/data/payment/rows", tokens["admin"],
 check("写入不存在部门被拒绝", r.get("code") != 200 and "部门" in str(r.get("msg", "")), f"{r}")
 
 st, r = req("GET", "/data/refs/scope", tokens["admin"])
-check("scope 下拉数据接口可用", st == 200 and len(r["data"]["depts"]) == 31 and len(r["data"]["users"]) >= 18,
+check("scope 下拉数据接口可用", st == 200 and len(r["data"]["depts"]) == 23 and len(r["data"]["users"]) >= 10,
       f"depts={len(r['data']['depts']) if r.get('data') else '?'}")
 
 st, r = req("GET", "/data/refs/scope", tokens["sh_sales"])

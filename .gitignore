@@ -35,3 +35,6 @@ admin_login.json
 
 # 数据库备份
 backup_*.sql
+
+# 分支迁移前的 mysqldump 备份（体积大，不入库）
+scripts/sql/backups/

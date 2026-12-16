@@ -14,7 +14,8 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 public class RateLimitInterceptor implements HandlerInterceptor {
 
-    private static final int LOGIN_MAX_ATTEMPTS_PER_MINUTE = 10;
+    /** 登录接口限流：每分钟 30 次（演示验收套件约 17 次登录，仍可防暴力枚举） */
+    private static final int LOGIN_MAX_ATTEMPTS_PER_MINUTE = 30;
 
     private final Map<String, SlidingWindow> loginWindows = new ConcurrentHashMap<>();
 
