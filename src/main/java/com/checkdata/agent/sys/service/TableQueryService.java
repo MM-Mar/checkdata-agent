@@ -859,14 +859,6 @@ public class TableQueryService {
         throw new SecurityException("无该表的写入权限（仅管理员；店员仅可开租赁/支付单）");
     }
 
-    private boolean isEmployeeRole() {
-        try {
-            return StpUtil.getRoleList().contains("employee");
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
     /** employee 写入时强制注入本人 user_id 与主部门 dept_id */
     private void injectEmployeeScope(String table, Map<String, Object> data) {
         if (isAdminRole() || !isEmployeeRole()) return;
