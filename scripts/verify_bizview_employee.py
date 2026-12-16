@@ -136,19 +136,125 @@ if other:
 else:
     print("   (hz_sales 无超期单，跳过他人越权用例)")
 
-# 清理本测试产生的开单/写入残留（种子数据 rental_id ≤ 31649，测试行都 > 31649）
+print("\n== W2b 今日快报 + 本月业绩（常驻区） ==")
+st, r = req("GET", "/data/biz/employee/workbench", emp)
+d = r["data"]
+tb = d.get("todayBrief") or {}
+print(f"   todayBrief={tb} monthPerf={d.get('monthPerf')}")
+check("今日快报 4 卡齐全", all(k in tb for k in ("todayOrders", "todayRevenue", "dueToday", "overdue")), f"{tb}")
+check("本月业绩并入工作台", "monthPerf" in d and num(d["monthPerf"]["target"]) > 0, f"{d.get('monthPerf')}")
+
+print("\n== W3b 待办/在租清单字段（5 导航页） ==")
+st, r = req("GET", "/data/biz/employee/tasks", emp)
+d = r["data"]
+ov0 = d["overdue"][0] if d["overdue"] else {}
+ac0 = d["active"][0] if d["active"] else {}
+print(f"   overdue[0]={ov0} active[0]={ac0}")
+check("催还清单电话完整显示", d["overdue"] and all("customer_phone" in x and x["customer_phone"] for x in d["overdue"]), f"{ov0}")
+check("在租清单带应还日/剩余天数", d["active"] and all("due_date" in x and "remaining_days" in x for x in d["active"]), f"{ac0}")
+
+print("\n== W6 我的订单（导航页3） ==")
+st, r = req("GET", "/data/biz/employee/orders?page=1&size=5", emp)
+d = r["data"]
+print(f"   total={d['total']} first={d['orders'][0] if d['orders'] else None}")
+check("订单列表带状态徽章字段", len(d["orders"]) > 0 and all("status" in o and "cancelled" in o for o in d["orders"]))
+check("订单金额完整(本人)", len(d["orders"]) > 0 and all(float(o["amount"]) > 0 for o in d["orders"] if o["amount"] is not None))
+first_rental = num(d["orders"][0]["rental_id"]) if d["orders"] else None
+if first_rental:
+    st, r = req("GET", f"/data/biz/employee/orders/{first_rental}/detail", emp)
+    dt = r["data"]
+    print(f"   detail order={dt['order']} history_len={len(dt['history'])}")
+    check("订单详情含客户历史租赁", r.get("code") == 200 and "history" in dt and "customer_phone" in dt["order"], f"{dt}")
+    st, r2 = req("GET", f"/data/biz/employee/orders/{first_rental}/detail", login("hz_sales"))
+    check("他人订单详情越权被拒", r2.get("code") != 200, f"{r2}")
+
+print("\n== W7 影片目录/卡片（导航页5） ==")
+st, r = req("GET", "/data/biz/employee/films/catalog?page=1&size=5", emp)
+d = r["data"]
+print(f"   catalog total={d['total']} first={d['films'][0] if d['films'] else None}")
+check("目录带分类/评级/费率/库存/热度", len(d["films"]) == 5 and all("category" in f and "rating" in f and "stock" in f and "available" in f and "hot" in f for f in d["films"]), f"{d['films'][0] if d['films'] else None}")
+fid = num(d["films"][0]["film_id"]) if d["films"] else None
+if fid:
+    st, r = req("GET", f"/data/biz/employee/films/{fid}/card", emp)
+    print(f"   card={r.get('data')}")
+    check("影片卡片含简介/演员/分类", r.get("code") == 200 and r["data"]["description"] and r["data"]["actors"] and r["data"]["categories"])
+
+print("\n== W8 登记新客户（开单弹窗增强） ==")
+import time as _t
+new_name = "验收" + str(int(_t.time()))[-6:]
+new_phone = "138" + str(int(_t.time()))[-8:]
+st, r = req("POST", "/data/biz/employee/customers", emp, body={"name": new_name, "phone": new_phone, "city": "上海市"})
+print(f"   register: {st} {r}")
+check("登记新客户成功(自动建地址)", r.get("code") == 200 and r["data"].get("customer_id") and r["data"].get("existed") is False, f"{r}")
+new_cid = num(r["data"]["customer_id"]) if r.get("code") == 200 else None
+new_rental = None
+if new_cid:
+    st, r = req("GET", f"/data/biz/employee/customers/{new_cid}/detail", emp)
+    print(f"   detail: {r.get('data')}")
+    check("新客户详情可查(城市=上海市)", r.get("code") == 200 and r["data"]["customer"]["city"] == "上海市", f"{r.get('data')}")
+    # 保存后自动选中继续开单：直接为该新客户开单
+    st, r2 = req("GET", "/data/biz/employee/films?keyword=", emp)
+    f2 = next((f for f in r2["data"] if num(f["available"]) > 0), None)
+    st, r3 = req("POST", "/data/biz/employee/orders", emp, body={"customer_id": new_cid, "film_id": num(f2["film_id"])})
+    print(f"   order for new customer: {r3}")
+    check("新客户立即开单成功", r3.get("code") == 200, f"{r3}")
+    new_rental = num(r3["data"]["rental_id"]) if r3.get("code") == 200 else None
+
+print("\n== W9 作废闭环（需求5 员工侧） ==")
+if new_rental:
+    # 当天+本人+未归还 → 成功
+    st, r = req("PUT", f"/data/biz/employee/orders/{new_rental}/cancel", emp, body={})
+    print(f"   cancel today order: {st} {r}")
+    check("当天错单作废成功", r.get("code") == 200 and r["data"].get("cancelled") is True, f"{r}")
+    if r.get("code") == 200:
+        st, r = req("GET", f"/data/biz/employee/orders/{new_rental}/detail", emp)
+        print(f"   detail after cancel: {r.get('data', {}).get('order')}")
+        check("作废单状态=已作废(留痕)", r.get("code") == 200 and r["data"]["order"]["status"] == "已作废" and num(r["data"]["order"]["cancelled"]) == 1)
+        st, r2 = req("PUT", f"/data/biz/employee/orders/{new_rental}/cancel", emp, body={})
+        check("重复作废被拒", r2.get("code") != 200, f"{r2}")
+else:
+    check("当天错单作废成功", False, "前置开单失败，无可用订单")
+
+# 隔天错单 → 拒绝（找经理）
+st, r = req("GET", "/data/biz/employee/tasks", emp)
+old_overdue = r["data"]["overdue"]
+if old_overdue:
+    st, r2 = req("PUT", f"/data/biz/employee/orders/{num(old_overdue[0]['rental_id'])}/cancel", emp, body={})
+    print(f"   cancel yesterday order: {r2}")
+    check("隔天错单作废被拒(提示找经理)", r2.get("code") != 200 and "经理" in str(r2.get("msg", "")), f"{r2}")
+
+# 已归还单 → 拒绝
+st, r = req("GET", "/data/biz/employee/orders?page=1&size=20", emp)
+returned = next((o for o in r["data"]["orders"] if o["status"] == "已归还"), None)
+if returned:
+    st, r2 = req("PUT", f"/data/biz/employee/orders/{num(returned['rental_id'])}/cancel", emp, body={})
+    print(f"   cancel returned order: {r2}")
+    check("已归还单不可作废", r2.get("code") != 200 and "归还" in str(r2.get("msg", "")), f"{r2}")
+
+# 他人订单 → 拒绝
+st, r = req("GET", "/data/biz/employee/tasks", login("hz_sales"))
+others = r["data"]["overdue"]
+if others:
+    st, r2 = req("PUT", f"/data/biz/employee/orders/{num(others[0]['rental_id'])}/cancel", emp, body={})
+    print(f"   cancel other's order: {r2}")
+    check("他人订单不可作废", r2.get("code") != 200, f"{r2}")
+
+# 清理本测试产生的开单/写入残留（种子数据 rental_id ≤ 31649；作废单保留留痕用于演示）
 import subprocess
 subprocess.run(["mysql", "-h127.0.0.1", "-uroot", "-proot", "checkdata_agent", "-e",
-                "DELETE FROM payment WHERE rental_id > 31649; DELETE FROM rental WHERE rental_id > 31649"],
+                "DELETE FROM payment WHERE rental_id > 31649 AND (cancelled = 0 OR cancelled IS NULL); " +
+                "DELETE FROM rental WHERE rental_id > 31649 AND (cancelled = 0 OR cancelled IS NULL)"],
                capture_output=True, text=True)
 
 print("\n== 审计 ==")
 import subprocess
 audit = subprocess.run(
     ["mysql", "-h127.0.0.1", "-uroot", "-proot", "checkdata_agent", "-N", "-e",
-     "SELECT module, action, operator_username FROM sys_audit_log WHERE module='biz' ORDER BY id DESC LIMIT 4"],
+     "SELECT module, action, target_id, target_snapshot, operator_username FROM sys_audit_log WHERE module='biz' ORDER BY id DESC LIMIT 8"],
     capture_output=True, text=True).stdout
 print("   " + audit.replace("\n", "\n   "))
 check("开单/归还已审计(module=biz)", "biz" in audit and "order" in audit and "return" in audit)
+check("作废已审计 biz.cancel(带目标单号+原因)", "cancel" in audit and "作废" in audit and (str(new_rental) in audit if new_rental else "cancel" in audit))
+check("登记新客户已审计 biz.customer", "customer" in audit)
 
 print(f"\n==== 分支1验收: PASS={ok} FAIL={fail} ====")

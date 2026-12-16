@@ -106,12 +106,26 @@ createApp({
             finally { loading.value = false; }
         };
 
-        // ===== EMPLOYEE WORKBENCH（员工工作台） =====
-        const wb = ref(null);            // { username, nickname, deptName, quick, recentRentals, recentPayments }
+        // ===== EMPLOYEE WORKBENCH（员工工作台 · 5 导航页） =====
+        const wb = ref(null);            // { username, nickname, deptName, quick, todayBrief, monthPerf, recentRentals, recentPayments }
         const wbTasks = ref({ overdue: [], active: [], overdueTotal: 0, activeTotal: 0 });
+        const wbTab = ref('tasks');      // tasks 待办催还 | active 在租清单 | orders 我的订单 | customers 我的客户 | films 影片目录
+        const wbOrders = ref({ orders: [], total: 0, page: 1 });
         const wbCustomers = ref({ customers: [], total: 0, page: 1 });
-        const wbPerf = ref(null);        // { monthRentals, monthRevenue, target, completion }
+        const wbFilms = ref({ films: [], total: 0, page: 1, keyword: '' });
         const wbLoading = ref(false);
+
+        const wbTabBadge = (key) => {
+            if (key === 'tasks') return wbTasks.value.overdueTotal;
+            if (key === 'active') return wbTasks.value.activeTotal;
+            return 0;
+        };
+        const switchWbTab = async (key) => {
+            wbTab.value = key;
+            if (key === 'orders' && !wbOrders.value.orders.length) await loadWorkbenchOrders(1);
+            if (key === 'customers' && !wbCustomers.value.customers.length) await loadWorkbenchCustomers(1);
+            if (key === 'films' && !wbFilms.value.films.length) await loadWorkbenchFilms(1);
+        };
 
         const loadWorkbench = async () => {
             wbLoading.value = true;
@@ -134,25 +148,100 @@ createApp({
                 }
             } catch (e) { console.error('tasks fail', e); }
         };
+        const loadWorkbenchOrders = async (page = 1) => {
+            try {
+                const r = await DA.apiGet('/data/biz/employee/orders', { page, size: 15 });
+                if (r && r.code === 200) {
+                    wbOrders.value = { orders: r.data.orders || [], total: Number(r.data.total) || 0, page };
+                }
+            } catch (e) { console.error('orders fail', e); }
+        };
         const loadWorkbenchCustomers = async (page = 1) => {
             try {
-                const r = await DA.apiGet('/data/biz/employee/customers', { page, size: 20 });
+                const r = await DA.apiGet('/data/biz/employee/customers', { page, size: 15 });
                 if (r && r.code === 200) {
                     wbCustomers.value = { customers: r.data.customers || [], total: Number(r.data.total) || 0, page };
                 }
             } catch (e) { console.error('customers fail', e); }
         };
-        const loadWorkbenchPerf = async () => {
+        const loadWorkbenchFilms = async (page = 1) => {
             try {
-                const r = await DA.apiGet('/data/biz/employee/perf');
-                if (r && r.code === 200) wbPerf.value = r.data;
-            } catch (e) { console.error('perf fail', e); }
+                const params = { page, size: 15 };
+                if (wbFilms.value.keyword) params.keyword = wbFilms.value.keyword;
+                const r = await DA.apiGet('/data/biz/employee/films/catalog', params);
+                if (r && r.code === 200) {
+                    wbFilms.value = { films: r.data.films || [], total: Number(r.data.total) || 0, page, keyword: wbFilms.value.keyword };
+                }
+            } catch (e) { console.error('films fail', e); }
         };
         const refreshWorkbench = async () => {
-            await Promise.all([loadWorkbench(), loadWorkbenchTasks(), loadWorkbenchCustomers(wbCustomers.value.page || 1), loadWorkbenchPerf()]);
+            await Promise.all([loadWorkbench(), loadWorkbenchTasks(), loadWorkbenchOrders(wbOrders.value.page || 1)]);
+        };
+        const searchCatalog = async () => {
+            wbFilms.value.page = 1;
+            await loadWorkbenchFilms(1);
         };
 
-        // 开单弹窗
+        // 订单详情弹窗（含该客户历史租赁 + 作废入口）
+        const orderDetailVisible = ref(false);
+        const orderDetail = ref(null);
+        const openOrderDetail = async (rentalId) => {
+            try {
+                const r = await DA.apiGet(`/data/biz/employee/orders/${rentalId}/detail`);
+                if (r && r.code === 200) {
+                    orderDetail.value = r.data;
+                    orderDetailVisible.value = true;
+                } else {
+                    DA.toast((r && r.msg) || '加载订单详情失败', 'error');
+                }
+            } catch (e) { console.error('order detail fail', e); }
+        };
+        const cancelMyOrder = (rentalId) => {
+            showConfirm('作废后该订单将保留灰显留痕，且不可再归还。确认作废这张订单吗？', async () => {
+                try {
+                    const r = await DA.apiPut(`/data/biz/employee/orders/${rentalId}/cancel`, {});
+                    if (r && r.code === 200) {
+                        DA.toast('订单已作废（当天错单闭环）', 'success');
+                        orderDetailVisible.value = false;
+                        await refreshWorkbench();
+                    } else {
+                        DA.toast((r && r.msg) || '作废失败', 'error');
+                    }
+                } catch (e) { DA.toast(e.message || '作废失败', 'error'); }
+            });
+        };
+
+        // 客户详情弹窗
+        const customerDetailVisible = ref(false);
+        const customerDetail = ref(null);
+        const openCustomerDetail = async (customerId) => {
+            try {
+                const r = await DA.apiGet(`/data/biz/employee/customers/${customerId}/detail`);
+                if (r && r.code === 200) {
+                    customerDetail.value = r.data;
+                    customerDetailVisible.value = true;
+                } else {
+                    DA.toast((r && r.msg) || '加载客户详情失败', 'error');
+                }
+            } catch (e) { console.error('customer detail fail', e); }
+        };
+
+        // 影片卡片弹窗
+        const filmCardVisible = ref(false);
+        const filmCard = ref(null);
+        const openFilmCard = async (filmId) => {
+            try {
+                const r = await DA.apiGet(`/data/biz/employee/films/${filmId}/card`);
+                if (r && r.code === 200) {
+                    filmCard.value = r.data;
+                    filmCardVisible.value = true;
+                } else {
+                    DA.toast((r && r.msg) || '加载影片卡片失败', 'error');
+                }
+            } catch (e) { console.error('film card fail', e); }
+        };
+
+        // 开单弹窗（客户核对卡：电话+城市+标签+累计单量；搜不到可登记新客户）
         const orderVisible = ref(false);
         const orderCustomerKw = ref('');
         const orderCustomerList = ref([]);
@@ -161,19 +250,20 @@ createApp({
         const orderFilmList = ref([]);
         const orderSelFilm = ref(null);
         const ordering = ref(false);
+        // 登记新客户
+        const regVisible = ref(false);
+        const regName = ref('');
+        const regPhone = ref('');
+        const regCity = ref('上海市');
+        const regSaving = ref(false);
+        const REG_CITIES = ['上海市', '杭州市', '南京市', '广州市'];
 
         const searchOrderCustomers = async () => {
             const kw = orderCustomerKw.value.trim();
             if (!kw) { orderCustomerList.value = []; return; }
             try {
-                const r = await DA.apiGet('/data/customer/rows', { page: 1, size: 8, keyword: kw });
-                if (r && r.code === 200) {
-                    orderCustomerList.value = (r.data.rows || []).map(x => ({
-                        customer_id: x.customer_id,
-                        name: x.name || '',
-                        city: x.city || '',
-                    }));
-                }
+                const r = await DA.apiGet('/data/biz/employee/customers/search', { keyword: kw });
+                if (r && r.code === 200) orderCustomerList.value = r.data || [];
             } catch (e) { console.error('customer search fail', e); }
         };
         const searchOrderFilms = async () => {
@@ -184,7 +274,7 @@ createApp({
                 if (r && r.code === 200) orderFilmList.value = r.data || [];
             } catch (e) { console.error('film search fail', e); }
         };
-        const openOrder = () => {
+        const openOrder = (filmId) => {
             orderVisible.value = true;
             orderCustomerKw.value = '';
             orderCustomerList.value = [];
@@ -192,6 +282,11 @@ createApp({
             orderFilmKw.value = '';
             orderFilmList.value = [];
             orderSelFilm.value = null;
+            // 影片目录 [租给客户] 预选开单
+            if (filmId && wbFilms.value.films.length) {
+                const f = wbFilms.value.films.find(x => String(x.film_id) === String(filmId));
+                if (f) orderSelFilm.value = f;
+            }
         };
         const submitOrder = async () => {
             if (!orderSelCustomer.value || !orderSelFilm.value) {
@@ -209,11 +304,46 @@ createApp({
                     DA.toast(`开单成功：${d.customer_name} 租《${d.film_title}》 $${d.amount}`, 'success');
                     orderVisible.value = false;
                     await refreshWorkbench();
+                    if (wbTab.value === 'films' || wbTab.value === 'customers') {
+                        if (wbTab.value === 'films') await loadWorkbenchFilms(wbFilms.value.page);
+                        if (wbTab.value === 'customers') await loadWorkbenchCustomers(wbCustomers.value.page);
+                    }
                 } else {
                     DA.toast((r && r.msg) || '开单失败', 'error');
                 }
             } catch (e) { DA.toast(e.message || '开单失败', 'error'); }
             finally { ordering.value = false; }
+        };
+        const openRegister = () => {
+            regVisible.value = true;
+            regName.value = orderCustomerKw.value.trim() || '';
+            regPhone.value = '';
+            regCity.value = '上海市';
+        };
+        const submitRegister = async () => {
+            if (!regName.value.trim() || !regPhone.value.trim()) {
+                DA.toast('请填写客户姓名和 11 位手机号', 'error');
+                return;
+            }
+            regSaving.value = true;
+            try {
+                const r = await DA.apiPost('/data/biz/employee/customers', {
+                    name: regName.value.trim(),
+                    phone: regPhone.value.trim(),
+                    city: regCity.value,
+                });
+                if (r && r.code === 200) {
+                    const d = r.data;
+                    DA.toast(`客户「${d.name}」登记成功（${d.existed ? '已存在，直接选中' : '已自动建档'}）`, 'success');
+                    orderSelCustomer.value = d;
+                    orderCustomerList.value = [];
+                    orderCustomerKw.value = '';
+                    regVisible.value = false;
+                } else {
+                    DA.toast((r && r.msg) || '登记失败', 'error');
+                }
+            } catch (e) { DA.toast(e.message || '登记失败', 'error'); }
+            finally { regSaving.value = false; }
         };
         const markReturn = async (rentalId) => {
             showConfirm('确认登记归还该租赁单吗？归还时间将记为当前时间。', async () => {
@@ -229,6 +359,14 @@ createApp({
             });
         };
         const tagClass = (tag) => ({ '常客': 'da-badge-on', '活跃': 'da-badge-info', '待唤醒': 'da-badge-off', '普通': 'da-badge-gray' }[tag] || '');
+        const orderStatusClass = (s) => {
+            if (!s) return '';
+            if (s === '已归还') return 'da-badge-on';
+            if (s === '已作废') return 'da-badge-gray';
+            if (s === '在租中') return 'da-badge-info';
+            return 'da-badge-off';
+        };
+        const avatarChar = (name) => (name ? String(name).charAt(0) : '?');
 
         // ===== MANAGER CONSOLE（经理经营台） =====
         const isManager = ref(false);
@@ -613,11 +751,16 @@ createApp({
             showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv, exportExcel, importExcel, formatDateForInput,
             confirmVisible, confirmMsg, confirmOk, confirmCancel,
             scopeRefs, importResult,
-            wb, wbTasks, wbCustomers, wbPerf, wbLoading,
-            refreshWorkbench, loadWorkbenchCustomers, tagClass,
+            wb, wbTasks, wbTab, wbTabBadge, switchWbTab, wbOrders, wbCustomers, wbFilms, wbLoading,
+            refreshWorkbench, loadWorkbenchOrders, loadWorkbenchCustomers, loadWorkbenchFilms, searchCatalog, tagClass,
+            orderDetailVisible, orderDetail, openOrderDetail, cancelMyOrder,
+            customerDetailVisible, customerDetail, openCustomerDetail,
+            filmCardVisible, filmCard, openFilmCard,
             orderVisible, orderCustomerKw, orderCustomerList, orderSelCustomer,
             orderFilmKw, orderFilmList, orderSelFilm, ordering,
-            searchOrderCustomers, searchOrderFilms, openOrder, submitOrder, markReturn,
+            regVisible, regName, regPhone, regCity, regSaving, REG_CITIES,
+            searchOrderCustomers, searchOrderFilms, openOrder, submitOrder, openRegister, submitRegister, markReturn,
+            orderStatusClass, avatarChar,
             isManager, mgrScopes, mgrSelDept, mgrPeriod, mgrOverview, mgrOrders, mgrCustomers,
             onManagerScopeChange, onManagerPeriodChange, loadManagerCustomers, momCls, mgrTrendMax, mgrBarHeight
         };

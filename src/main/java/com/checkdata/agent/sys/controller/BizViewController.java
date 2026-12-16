@@ -111,6 +111,113 @@ public class BizViewController {
         }
     }
 
+    // ==================== 员工工作台 5 导航页（2026-12-17 重构） ====================
+
+    /** 导航页3: 我的订单（含已作废） */
+    @GetMapping("/employee/orders")
+    public R<Map<String, Object>> employeeOrders(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        try {
+            return R.ok(bizViewService.employeeOrders(page, size));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** 导航页3: 订单详情（含该客户历史租赁 + 作废入口） */
+    @GetMapping("/employee/orders/{rentalId}/detail")
+    public R<Map<String, Object>> employeeOrderDetail(@PathVariable Long rentalId) {
+        try {
+            return R.ok(bizViewService.employeeOrderDetail(rentalId));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** 需求5: 员工作废（当天+本人+未归还，软作废留痕；审计在服务内与业务同事务写 biz.cancel） */
+    @PutMapping("/employee/orders/{rentalId}/cancel")
+    public R<Map<String, Object>> cancelOrder(@PathVariable Long rentalId) {
+        try {
+            return R.ok(bizViewService.cancelRentalOrder(rentalId));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** 导航页4: 我的客户详情（标签/累计消费/常用分类/电话/最近租赁） */
+    @GetMapping("/employee/customers/{customerId}/detail")
+    public R<Map<String, Object>> employeeCustomerDetail(@PathVariable Long customerId) {
+        try {
+            return R.ok(bizViewService.employeeCustomerDetail(customerId));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** 开单弹窗: 客户核对卡搜索（全司口径业务动作，姓名/电话/城市/标签/累计单量） */
+    @GetMapping("/employee/customers/search")
+    public R<List<Map<String, Object>>> searchOrderCustomers(@RequestParam(required = false) String keyword) {
+        try {
+            return R.ok(bizViewService.searchOrderCustomers(keyword));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** 开单弹窗: 登记新客户（姓名/电话/城市 → 自动建地址，入审计） */
+    @PostMapping("/employee/customers")
+    @AuditLog(module = "biz", action = "customer")
+    public R<Map<String, Object>> registerCustomer(@RequestBody Map<String, Object> body) {
+        try {
+            return R.ok(bizViewService.registerCustomer(
+                    body == null ? null : (String) body.get("name"),
+                    body == null ? null : (String) body.get("phone"),
+                    body == null ? null : (String) body.get("city")));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** 导航页5: 影片目录（片名/分类/评级/费率/在架库存/热度） */
+    @GetMapping("/employee/films/catalog")
+    public R<Map<String, Object>> filmsCatalog(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        try {
+            return R.ok(bizViewService.filmsCatalog(keyword, page, size));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** 导航页5: 影片卡片 */
+    @GetMapping("/employee/films/{filmId}/card")
+    public R<Map<String, Object>> filmCard(@PathVariable Long filmId) {
+        try {
+            return R.ok(bizViewService.filmCard(filmId));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
     // ==================== 经理经营台 ====================
 
     @GetMapping("/manager/scopes")
