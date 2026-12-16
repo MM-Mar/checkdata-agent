@@ -1,5 +1,17 @@
 /* ===================== 数据页主题变量层 ===================== */
 /* 补齐 --da-* 映射（此前未定义，靠回退渲染）；明暗主题随 html[data-theme] 切换 */
+
+/* ===================== 页面级滚动 ===================== */
+/* common.css 为聊天页 app 布局全局禁用了 body 滚动（overflow: hidden），
+   业务数据页需要整页可滚动——这里恢复（侧栏/表区/导航页列表的内部滚动保留） */
+body {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+html { height: auto; }
+
 :root {
     --da-bg-surface: var(--bg-surface, #FFFFFF);
     --da-bg-hover: var(--bg-muted, #F1F5F9);

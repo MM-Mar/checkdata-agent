@@ -153,6 +153,7 @@ print("\n== 6b. 滚动条修复（需求6 · CSS 规则断言） ==")
 import urllib.request as _ur
 css = _ur.urlopen(BASE + "/css/data.css").read().decode()
 checks = {
+    "整体页面级滚动已恢复(body overflow-y:auto)": "页面级滚动" in css and "overflow-y: auto" in css,
     "侧栏内部滚动 max-height calc(100vh - 100px)": "calc(100vh - 100px)" in css,
     "表区纵向滚动 max-height calc(100vh - 240px)": "calc(100vh - 240px)" in css,
     "表头吸顶 position: sticky": css.count("position: sticky") >= 2,
