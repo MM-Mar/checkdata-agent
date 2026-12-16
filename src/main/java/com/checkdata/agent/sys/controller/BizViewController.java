@@ -124,9 +124,11 @@ public class BizViewController {
     }
 
     @GetMapping("/manager/overview")
-    public R<Map<String, Object>> managerOverview(@RequestParam(required = false) Long deptId) {
+    public R<Map<String, Object>> managerOverview(
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(required = false) String period) {
         try {
-            return R.ok(bizViewService.managerOverview(deptId));
+            return R.ok(bizViewService.managerOverview(deptId, period));
         } catch (IllegalArgumentException | SecurityException e) {
             return R.forbidden(e.getMessage());
         } catch (Exception e) {

@@ -106,6 +106,25 @@ public class BizViewService {
         return s.isEmpty() ? "" : s.charAt(0) + "***";
     }
 
+    /** C2: 客户标签公共规则（常客/活跃/待唤醒/普通） */
+    private String customerTag(long total, long recent90, LocalDateTime last) {
+        if (total >= 30) return "常客";
+        if (recent90 >= 3) return "活跃";
+        if (last != null && last.isBefore(LocalDateTime.now().minusDays(90))) return "待唤醒";
+        return "普通";
+    }
+
+    /** C1: 环比计算公共工具（本月至今 vs 上月同期，保留 1 位小数） */
+    private double momPct(java.math.BigDecimal cur, java.math.BigDecimal last) {
+        if (last == null || last.compareTo(java.math.BigDecimal.ZERO) == 0) return 0;
+        return Math.round(cur.subtract(last).doubleValue() / last.doubleValue() * 1000) / 10.0;
+    }
+
+    private double momPct(long cur, long last) {
+        if (last == 0) return 0;
+        return Math.round((cur - last) * 1000.0 / last) / 10.0;
+    }
+
     // ==================== 员工工作台 ====================
 
     /** W2: 工作台首页（问候 + 快捷统计 + 我的租赁/订单） */
@@ -266,12 +285,7 @@ public class BizViewService {
             long totalR = ((Number) row.get("total")).longValue();
             long recent90 = ((Number) row.get("recent90")).longValue();
             LocalDateTime last = toLdt(row.get("last_date"));
-            String tag;
-            if (totalR >= 30) tag = "常客";
-            else if (recent90 >= 3) tag = "活跃";
-            else if (last != null && last.isBefore(LocalDateTime.now().minusDays(90))) tag = "待唤醒";
-            else tag = "普通";
-            item.put("tag", tag);
+            item.put("tag", customerTag(totalR, recent90, last));
             out.add(item);
         }
         Map<String, Object> r = new LinkedHashMap<>();
@@ -293,6 +307,13 @@ public class BizViewService {
                 "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE user_id = ? AND payment_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')",
                 java.math.BigDecimal.class, uid);
 
+        // 上月同期（环比 + 目标基准）
+        long lastPeriod = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE user_id = ? " +
+                        "AND rental_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
+                        "AND rental_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)",
+                Long.class, uid);
+
         // 目标：部门配置优先，否则上月同期 × 1.1
         Long target = null;
         try {
@@ -301,11 +322,6 @@ public class BizViewService {
         } catch (Exception ignore) {
         }
         if (target == null || target <= 0) {
-            long lastPeriod = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM rental WHERE user_id = ? " +
-                            "AND rental_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
-                            "AND rental_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)",
-                    Long.class, uid);
             target = Math.max(1, Math.round(lastPeriod * 1.1));
         }
         int completion = (int) Math.min(999, Math.round(monthRentals * 100.0 / target));
@@ -315,6 +331,7 @@ public class BizViewService {
         r.put("monthRevenue", monthRevenue);
         r.put("target", target);
         r.put("completion", completion);
+        r.put("monthMom", momPct(monthRentals, lastPeriod));
         return r;
     }
 
@@ -480,12 +497,25 @@ public class BizViewService {
         return r;
     }
 
-    /** M1~M3: 指定 scope（deptId 为根）的经营总览：KPI + 环比 + 14 天趋势 + 热门影片 + 员工排行 */
-    public Map<String, Object> managerOverview(Long deptId) {
+    /**
+     * M1~M3: 指定 scope（deptId 为根）的经营总览：KPI + 环比 + 14 天趋势 + 热门影片 + 员工排行。
+     * C3: period 时间口径 month=本月至今 / last=上月同期 / all=累计。
+     */
+    public Map<String, Object> managerOverview(Long deptId, String period) {
         requireManagerOrAdmin();
         Long scopeRoot = (deptId != null && deptId > 0) ? deptId : currentDeptId();
         List<Long> deptIds = deptTreeCache.collectWithSubtree(scopeRoot);
         String in = inList(deptIds);
+
+        String p = period == null ? "month" : period;
+        String dateCond;
+        switch (p) {
+            case "last" -> dateCond = "rental_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
+                    "AND rental_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)";
+            case "all" -> dateCond = "1 = 1";
+            default -> dateCond = "rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')";
+        }
+        String payDateCond = dateCond.replace("rental_date", "payment_date");
 
         Map<String, Object> r = new LinkedHashMap<>();
         try {
@@ -495,36 +525,41 @@ public class BizViewService {
             r.put("scopeName", "");
         }
         r.put("scopeDepts", deptIds);
+        r.put("period", p);
 
         long rentals = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") AND rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')", Long.class);
+                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") AND " + dateCond, Long.class);
         java.math.BigDecimal revenue = jdbc.queryForObject(
-                "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE dept_id IN (" + in + ") AND payment_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')",
+                "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE dept_id IN (" + in + ") AND " + payDateCond,
                 java.math.BigDecimal.class);
         long activeCustomers = jdbc.queryForObject(
-                "SELECT COUNT(DISTINCT customer_id) FROM rental WHERE dept_id IN (" + in + ") AND rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')", Long.class);
+                "SELECT COUNT(DISTINCT customer_id) FROM rental WHERE dept_id IN (" + in + ") AND " + dateCond, Long.class);
         long staff = jdbc.queryForObject(
                 "SELECT COUNT(DISTINCT user_id) FROM sys_user_dept WHERE dept_id IN (" + in + ")", Long.class);
-
-        // 环比：本月至今 vs 上月同期
-        long rentalsLast = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") " +
-                        "AND rental_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
-                        "AND rental_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)",
-                Long.class);
-        java.math.BigDecimal revenueLast = jdbc.queryForObject(
-                "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE dept_id IN (" + in + ") " +
-                        "AND payment_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
-                        "AND payment_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)",
-                java.math.BigDecimal.class);
 
         Map<String, Object> kpi = new LinkedHashMap<>();
         kpi.put("rentals", rentals);
         kpi.put("revenue", revenue);
         kpi.put("activeCustomers", activeCustomers);
         kpi.put("staff", staff);
-        kpi.put("rentalsMom", momPct(rentals, rentalsLast));
-        kpi.put("revenueMom", momPct(revenue, revenueLast));
+        if ("month".equals(p)) {
+            // 环比：本月至今 vs 上月同期
+            long rentalsLast = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") " +
+                            "AND rental_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
+                            "AND rental_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)",
+                    Long.class);
+            java.math.BigDecimal revenueLast = jdbc.queryForObject(
+                    "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE dept_id IN (" + in + ") " +
+                            "AND payment_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
+                            "AND payment_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)",
+                    java.math.BigDecimal.class);
+            kpi.put("rentalsMom", momPct(rentals, rentalsLast));
+            kpi.put("revenueMom", momPct(revenue, revenueLast));
+        } else {
+            kpi.put("rentalsMom", 0);
+            kpi.put("revenueMom", 0);
+        }
         r.put("kpi", kpi);
 
         // 14 天日趋势（升序，UNION 两路聚合规避 ONLY_FULL_GROUP_BY 相关子查询问题）
@@ -550,26 +585,17 @@ public class BizViewService {
                         "GROUP BY f.film_id, f.title ORDER BY n DESC LIMIT 5");
         r.put("hotFilms", hot);
 
-        // 员工表现排行（本月，scope 内所有员工，含零单）
+        // 员工表现排行（当前时间口径，scope 内所有员工，含零单）
+        String rentCond = dateCond.replace("rental_date", "r.rental_date");
         List<Map<String, Object>> staffRank = jdbc.queryForList(
                 "SELECT u.id, u.nickname, u.username, COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev " +
                         "FROM sys_user u " +
                         "JOIN (SELECT DISTINCT user_id FROM sys_user_dept WHERE dept_id IN (" + in + ")) ud ON ud.user_id = u.id " +
-                        "LEFT JOIN rental r ON r.user_id = u.id AND r.dept_id IN (" + in + ") AND r.rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01') " +
+                        "LEFT JOIN rental r ON r.user_id = u.id AND r.dept_id IN (" + in + ") AND " + rentCond + " " +
                         "LEFT JOIN payment p ON p.rental_id = r.rental_id " +
                         "GROUP BY u.id, u.nickname, u.username ORDER BY rev DESC, n DESC");
         r.put("staffRank", staffRank);
         return r;
-    }
-
-    private double momPct(java.math.BigDecimal cur, java.math.BigDecimal last) {
-        if (last == null || last.compareTo(java.math.BigDecimal.ZERO) == 0) return 0;
-        return Math.round(cur.subtract(last).doubleValue() / last.doubleValue() * 1000) / 10.0;
-    }
-
-    private double momPct(long cur, long last) {
-        if (last == 0) return 0;
-        return Math.round((cur - last) * 1000.0 / last) / 10.0;
     }
 
     /** M4: 部门订单（最近 20 笔，金额对经理脱敏 ****） */
@@ -613,8 +639,10 @@ public class BizViewService {
         long total = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM (SELECT customer_id FROM rental WHERE dept_id IN (" + in + ") GROUP BY customer_id) t", Long.class);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT t.customer_id, CONCAT(c.first_name, ' ', c.last_name) AS name, c.email, t.total, t.last_date " +
-                        "FROM (SELECT customer_id, COUNT(*) AS total, MAX(rental_date) AS last_date FROM rental WHERE dept_id IN (" + in + ") GROUP BY customer_id) t " +
+                "SELECT t.customer_id, CONCAT(c.first_name, ' ', c.last_name) AS name, c.email, t.total, t.last_date, t.recent90 " +
+                        "FROM (SELECT customer_id, COUNT(*) AS total, MAX(rental_date) AS last_date, " +
+                        "      SUM(rental_date >= DATE_SUB(NOW(), INTERVAL 90 DAY)) AS recent90 " +
+                        "      FROM rental WHERE dept_id IN (" + in + ") GROUP BY customer_id) t " +
                         "JOIN customer c ON c.customer_id = t.customer_id " +
                         "ORDER BY t.total DESC LIMIT " + s + " OFFSET " + offset);
         List<Map<String, Object>> out = new ArrayList<>();
@@ -625,6 +653,8 @@ public class BizViewService {
             item.put("email", maskEmail(row.get("email")));
             item.put("total_rentals", row.get("total"));
             item.put("last_date", row.get("last_date") == null ? "" : row.get("last_date").toString().substring(0, 10));
+            item.put("tag", customerTag(((Number) row.get("total")).longValue(),
+                    ((Number) row.get("recent90")).longValue(), toLdt(row.get("last_date"))));
             out.add(item);
         }
         Map<String, Object> r = new LinkedHashMap<>();
