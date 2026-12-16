@@ -17,7 +17,7 @@ public class BusinessMasterDataPermissionRule implements PermissionRule {
     private static final Set<String> TABLES = Set.of(
             "actor", "address", "category", "city", "country",
             "film", "film_actor", "film_category", "film_text",
-            "inventory", "language", "store"
+            "inventory", "language"
     );
 
     @Override

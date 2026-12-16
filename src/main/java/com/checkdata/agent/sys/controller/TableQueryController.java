@@ -1,6 +1,7 @@
 package com.checkdata.agent.sys.controller;
 
 import com.checkdata.agent.common.R;
+import com.checkdata.agent.common.audit.AuditLog;
 import com.checkdata.agent.sys.dto.TableQueryDTO;
 import com.checkdata.agent.sys.service.TableQueryService;
 import jakarta.validation.Valid;
@@ -57,6 +58,7 @@ public class TableQueryController {
     }
 
     @GetMapping(value = "/{table}/export", produces = "text/csv;charset=UTF-8")
+    @AuditLog(module = "data", action = "export")
     public ResponseEntity<byte[]> exportCsv(
             @PathVariable String table,
             @RequestParam(required = false) Integer limit) {
@@ -98,6 +100,7 @@ public class TableQueryController {
     }
 
     @PostMapping("/{table}/rows")
+    @AuditLog(module = "data", action = "insert")
     public R<Map<String, Object>> insertRow(
             @PathVariable String table,
             @RequestBody Map<String, Object> data) {
@@ -111,6 +114,7 @@ public class TableQueryController {
     }
 
     @PutMapping("/{table}/rows/{pkValue}")
+    @AuditLog(module = "data", action = "update")
     public R<Map<String, Object>> updateRow(
             @PathVariable String table,
             @PathVariable String pkValue,
@@ -126,6 +130,7 @@ public class TableQueryController {
     }
 
     @DeleteMapping("/{table}/rows/{pkValue}")
+    @AuditLog(module = "data", action = "delete")
     public R<Void> deleteRow(
             @PathVariable String table,
             @PathVariable String pkValue) {
@@ -152,6 +157,7 @@ public class TableQueryController {
         return R.ok(tableQueryService.getOverview());
     }
     @PostMapping("/{table}/import-csv")
+    @AuditLog(module = "data", action = "import")
     public R<Map<String, Object>> importCsv(
             @PathVariable String table,
             @RequestParam("file") MultipartFile file) {
@@ -173,6 +179,7 @@ public class TableQueryController {
     }
 
     @GetMapping(value = "/{table}/export-excel", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    @AuditLog(module = "data", action = "export")
     public ResponseEntity<byte[]> exportExcel(
             @PathVariable String table,
             @RequestParam(value = "limit", required = false) Integer limit) {
@@ -185,6 +192,7 @@ public class TableQueryController {
     }
 
     @PostMapping(value = "/{table}/import-excel", consumes = "multipart/form-data", produces = "application/json")
+    @AuditLog(module = "data", action = "import")
     public R<Map<String, Object>> importExcel(
             @PathVariable String table,
             @RequestParam("file") MultipartFile file) {
