@@ -18,7 +18,8 @@ import java.util.Map;
 
 /**
  * 角色业务视图接口（业务化优化）。
- * 员工工作台：开单/归还/待办/我的客户/业绩（本分支）；经理/分析师/市场视图后续分支接入。
+ * 员工工作台：开单/归还/待办/我的客户/业绩；经理经营台：scope 总览/订单/客户。
+ * 角色组织瘦身（2026-12-17）：分析师/市场接口随角色删除。
  */
 @RestController
 @RequestMapping("/data/biz")
@@ -163,77 +164,8 @@ public class BizViewController {
         }
     }
 
-    // ==================== 分析师分析台 ====================
-
-    @GetMapping("/analyst/compare")
-    public R<Map<String, Object>> analystCompare() {
-        try {
-            return R.ok(bizViewService.analystCompare());
-        } catch (IllegalArgumentException | SecurityException e) {
-            return R.forbidden(e.getMessage());
-        } catch (Exception e) {
-            return R.fail(e.getMessage());
-        }
-    }
-
-    @GetMapping("/analyst/categories")
-    public R<Map<String, Object>> analystCategories() {
-        try {
-            return R.ok(bizViewService.analystCategories());
-        } catch (IllegalArgumentException | SecurityException e) {
-            return R.forbidden(e.getMessage());
-        } catch (Exception e) {
-            return R.fail(e.getMessage());
-        }
-    }
-
-    @GetMapping("/analyst/pricebands")
-    public R<Map<String, Object>> analystPriceBands() {
-        try {
-            return R.ok(bizViewService.analystPriceBands());
-        } catch (IllegalArgumentException | SecurityException e) {
-            return R.forbidden(e.getMessage());
-        } catch (Exception e) {
-            return R.fail(e.getMessage());
-        }
-    }
-
-    // ==================== 市场选品台 ====================
-
-    @GetMapping("/market/hot")
-    public R<Map<String, Object>> marketHot(@RequestParam(defaultValue = "20") int limit) {
-        try {
-            return R.ok(bizViewService.marketHot(limit));
-        } catch (IllegalArgumentException | SecurityException e) {
-            return R.forbidden(e.getMessage());
-        } catch (Exception e) {
-            return R.fail(e.getMessage());
-        }
-    }
-
-    @GetMapping("/market/stock")
-    public R<Map<String, Object>> marketStock(
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        try {
-            return R.ok(bizViewService.marketStock(page, size));
-        } catch (IllegalArgumentException | SecurityException e) {
-            return R.forbidden(e.getMessage());
-        } catch (Exception e) {
-            return R.fail(e.getMessage());
-        }
-    }
-
-    @GetMapping("/market/era")
-    public R<Map<String, Object>> marketEra() {
-        try {
-            return R.ok(bizViewService.marketEra());
-        } catch (IllegalArgumentException | SecurityException e) {
-            return R.forbidden(e.getMessage());
-        } catch (Exception e) {
-            return R.fail(e.getMessage());
-        }
-    }
+    // ==================== 角色组织瘦身（2026-12-17） ====================
+    // 分析师分析台 / 市场选品台接口随角色删除；对比矩阵/分类排行并入经理经营台 managerOverview。
 
     private Long toLong(Object v) {
         if (v == null) return null;

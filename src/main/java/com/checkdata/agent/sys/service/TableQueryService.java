@@ -490,14 +490,6 @@ public class TableQueryService {
         }
     }
 
-    private boolean isMarketRole() {
-        try {
-            return StpUtil.getRoleList().contains("market_staff");
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
     private boolean isSensitive(String table, String column) {
         Set<String> cols = SENSITIVE_COLUMNS.get(table);
         return cols != null && cols.contains(column);
@@ -521,8 +513,6 @@ public class TableQueryService {
 
     private List<Map<String, Object>> maskRowsIfNeeded(String table, List<Map<String, Object>> rows) {
         if (isAdminRole()) return rows;
-        // market_staff 选品定价需要 payment.amount 真实金额（规则见 sys_data_table_permission 与 DATA_ADMIN_OPTIMIZE_PLAN D1）
-        if ("payment".equals(table) && isMarketRole()) return rows;
         if (SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).isEmpty()) return rows;
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {
