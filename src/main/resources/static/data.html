@@ -80,7 +80,10 @@
                         <div class="da-panel-title"><i class="fas fa-bullseye"></i> 本月业绩</div>
                         <div class="da-panel-body">
                             <div class="wb-perf-row">
-                                <div class="wb-perf-item">本月完成租赁<b>{{ formatNum(wbPerf.monthRentals) }}</b> 笔</div>
+                                <div class="wb-perf-item">本月完成租赁<b>{{ formatNum(wbPerf.monthRentals) }}</b> 笔
+                                    <span v-if="Number(wbPerf.monthMom)" :class="momCls(Number(wbPerf.monthMom))">
+                                        {{ Number(wbPerf.monthMom) > 0 ? '↑' : '↓' }} {{ Math.abs(Number(wbPerf.monthMom)) }}% 环比</span>
+                                </div>
                                 <div class="wb-perf-item">本月营收<b>${{ formatMoney(wbPerf.monthRevenue) }}</b></div>
                                 <div class="wb-perf-item">目标<b>{{ formatNum(wbPerf.target) }}</b> 笔</div>
                             </div>
@@ -231,6 +234,11 @@
                         <div class="wb-dept" v-if="mgrOverview">DEPT_AND_SUB 视角 · 覆盖 {{ mgrOverview.scopeDepts.length }} 个部门</div>
                     </div>
                     <div class="wb-hero-right">
+                        <div class="wb-seg">
+                            <button class="wb-seg-btn" :class="{ on: mgrPeriod==='month' }" @click="mgrPeriod='month'; onManagerPeriodChange()">本月</button>
+                            <button class="wb-seg-btn" :class="{ on: mgrPeriod==='last' }" @click="mgrPeriod='last'; onManagerPeriodChange()">上月</button>
+                            <button class="wb-seg-btn" :class="{ on: mgrPeriod==='all' }" @click="mgrPeriod='all'; onManagerPeriodChange()">累计</button>
+                        </div>
                         <select v-if="mgrScopes" v-model="mgrSelDept" class="da-form-input mgr-scope-select" @change="onManagerScopeChange">
                             <option :value="0">{{ mgrScopes.root.name }}（全部）</option>
                             <optgroup v-for="c in mgrScopes.children" :key="c.id" :label="c.name">
@@ -355,13 +363,14 @@
                         <div class="da-panel-title"><i class="fas fa-users"></i> 部门客户（{{ mgrCustomers.total }} 人）</div>
                         <div class="da-panel-body">
                             <table v-if="mgrCustomers.customers.length" class="wb-table">
-                                <thead><tr><th>姓名</th><th>邮箱</th><th>累计租赁</th><th>最近到店</th></tr></thead>
+                                <thead><tr><th>姓名</th><th>邮箱</th><th>累计租赁</th><th>最近到店</th><th>标签</th></tr></thead>
                                 <tbody>
                                     <tr v-for="c in mgrCustomers.customers" :key="c.customer_id">
                                         <td><b>{{ c.name }}</b></td>
                                         <td>{{ c.email }}</td>
                                         <td>{{ formatNum(c.total_rentals) }} 单</td>
                                         <td>{{ c.last_date }}</td>
+                                        <td><span class="da-badge" :class="tagClass(c.tag)">{{ c.tag }}</span></td>
                                     </tr>
                                 </tbody>
                             </table>

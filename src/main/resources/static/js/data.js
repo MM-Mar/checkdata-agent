@@ -249,14 +249,16 @@ createApp({
                 if (r && r.code === 200) mgrScopes.value = r.data;
             } catch (e) { console.error('scopes fail', e); }
         };
+        const mgrPeriod = ref('month');
         const loadManagerOverview = async () => {
             try {
-                const params = {};
+                const params = { period: mgrPeriod.value };
                 if (mgrSelDept.value > 0) params.deptId = mgrSelDept.value;
                 const r = await DA.apiGet('/data/biz/manager/overview', params);
                 if (r && r.code === 200) mgrOverview.value = r.data;
             } catch (e) { console.error('mgr overview fail', e); }
         };
+        const onManagerPeriodChange = async () => { await refreshManager(); };
         const loadManagerOrders = async () => {
             try {
                 const params = {};
@@ -668,8 +670,8 @@ createApp({
             orderVisible, orderCustomerKw, orderCustomerList, orderSelCustomer,
             orderFilmKw, orderFilmList, orderSelFilm, ordering,
             searchOrderCustomers, searchOrderFilms, openOrder, submitOrder, markReturn,
-            isManager, mgrScopes, mgrSelDept, mgrOverview, mgrOrders, mgrCustomers,
-            onManagerScopeChange, loadManagerCustomers, momCls, mgrTrendMax, mgrBarHeight,
+            isManager, mgrScopes, mgrSelDept, mgrPeriod, mgrOverview, mgrOrders, mgrCustomers,
+            onManagerScopeChange, onManagerPeriodChange, loadManagerCustomers, momCls, mgrTrendMax, mgrBarHeight,
             isAnalyst, anlyCompare, anlyCategories, anlyBands, loadAnalyst,
             isMarket, mktHot, mktStock, mktEra, loadMarket, loadMarketStock, stockFlagCls
         };
