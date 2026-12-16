@@ -32,3 +32,6 @@ CLAUDE.md
 # 测试脚本产生的临时登录响应（含会话 token）
 admin_login.json
 *_login.json
+
+# 数据库备份
+backup_*.sql
