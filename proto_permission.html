@@ -632,11 +632,11 @@ function adminAudit() {
   [
     ['2026-12-16 10:23:47','admin','EXPORT','导出 customer 表 599 行到 CSV'],
     ['2026-12-16 09:15:22','admin','IMPORT','向 payment 表导入 12500 行'],
-    ['2026-12-15 18:42:10','张经理','QUERY','查询 payment 表（自动部门过滤）'],
+    ['2026-12-15 18:42:10','mgr_test','QUERY','查询 payment 表（自动部门过滤）'],
     ['2026-12-15 17:33:05','admin','UPDATE','更新 customer_id=5 的 active 字段'],
-    ['2026-12-15 16:12:08','李分析','QUERY','访问 payment 表（金额脱敏）'],
+    ['2026-12-15 16:12:08','cross_analyst','QUERY','访问 payment 表（金额脱敏）'],
     ['2026-12-15 14:50:33','admin','CREATE','在字段权限配置中新增规则'],
-    ['2026-12-15 11:22:17','赵小明','CREATE','创建新租赁订单 #16030']
+    ['2026-12-15 11:22:17','sh_sales','CREATE','创建新租赁订单 #16030']
   ].forEach(l => {
     const act = l[2];
     const badge = act==='EXPORT' ? '<span class="badge badge-b">EXPORT</span>' :
@@ -655,11 +655,11 @@ function adminUsers() {
   h += '<div class="tb-actions"><button class="btn btn-p">➕ 新增用户</button></div></div>';
   h += '<table class="biz"><thead><tr><th>用户名</th><th>姓名</th><th>部门</th><th>角色</th><th>状态</th></tr></thead><tbody>';
   [
-    ['admin','王大锤','技术部','admin','active'],
-    ['manager_zhang','张经理','运营部','manager','active'],
-    ['analyst_li','李分析','数据分析部','analyst','active'],
-    ['emp_zhao','赵小明','门店-中关村店','employee','active'],
-    ['emp_wang','王销售','销售部','employee','active']
+    ['admin','admin','技术部','admin','active'],
+    ['manager_zhang','mgr_test','运营部','manager','active'],
+    ['analyst_li','cross_analyst','数据分析部','analyst','active'],
+    ['emp_zhao','sh_sales','上海销售部','employee','active'],
+    ['emp_wang','sh_sales','销售部','employee','active']
   ].forEach(u => {
     h += '<tr><td class="pk">' + u[0] + '</td><td>' + u[1] + '</td><td>' + u[2] + '</td>';
     const roleCls = u[3]==='admin' ? 'badge-x' : u[3]==='manager' ? 'badge-y' : u[3]==='analyst' ? 'badge-b' : 'badge-gray';
@@ -735,11 +735,11 @@ function mgrStaff() {
   const curScope = ROLE.manager.scopeLevels[ROLE.manager.scopeSelIdx];
   const isDeptOnly = ROLE.manager.scopeSelIdx === 2;
   const staff = [
-    { name: '张经理', role: '部门主管', rentals: 847, revenue: 3722 },
-    { name: '王销售', role: '销售专员', rentals: 612, revenue: 2688 },
-    { name: '刘店员', role: '门店店员', rentals: 543, revenue: 2341 },
-    { name: '陈助理', role: '行政助理', rentals: 412, revenue: 1738 },
-    { name: '赵新人', role: '实习店员', rentals: 315, revenue: 1994 }
+    { name: 'mgr_test', role: '华东大区主管', rentals: 847, revenue: 3722 },
+    { name: 'sh_sales', role: '上海销售员', rentals: 612, revenue: 2688 },
+    { name: 'hz_sales', role: '杭州销售员', rentals: 543, revenue: 2341 },
+    { name: 'nj_sales', role: '南京销售员', rentals: 412, revenue: 1738 },
+    { name: 'gz_sales', role: '广州销售员', rentals: 315, revenue: 1994 }
   ];
   let h = '<div class="mgr-section"><div class="mgr-section-title">👥 ' + curScope.label + ' · 员工表现排行</div>';
   h += '<div style="font-size:11px;color:#6b7280;margin-bottom:10px">数据来自 payment 表 staff_id 维度聚合，范围：dept_id IN (' + curScope.rootId + ' 子树)</div>';
@@ -757,11 +757,11 @@ function mgrCustomer() {
   h += '<div class="perm-bar warn">🔒 Manager 只读模式。无导入、导出、增删改按钮。邮箱已脱敏。</div>';
   h += '<table class="biz"><thead><tr><th>姓名</th><th>邮箱 🔒</th><th>门店</th><th>状态</th><th>本月本部门消费</th></tr></thead><tbody>';
   [
-    ['MARY SMITH','M***@sakilacustomer.org','中关村店','活跃','$24.95'],
-    ['PATRICIA JOHNSON','P***@sakilacustomer.org','五道口店','活跃','$16.98'],
-    ['LINDA WILLIAMS','L***@sakilacustomer.org','中关村店','活跃','$6.99'],
-    ['BARBARA JONES','B***@sakilacustomer.org','望京店','活跃','$0.99'],
-    ['ELIZABETH BROWN','E***@sakilacustomer.org','五道口店','已停用','—']
+    ['MARY SMITH','M***@sakilacustomer.org','上海分公司','活跃','$24.95'],
+    ['PATRICIA JOHNSON','P***@sakilacustomer.org','杭州分公司','活跃','$16.98'],
+    ['LINDA WILLIAMS','L***@sakilacustomer.org','上海分公司','活跃','$6.99'],
+    ['BARBARA JONES','B***@sakilacustomer.org','南京分公司','活跃','$0.99'],
+    ['ELIZABETH BROWN','E***@sakilacustomer.org','杭州分公司','已停用','—']
   ].forEach(c => {
     const status = c[3]==='活跃' ? '<span class="badge badge-g">活跃</span>' : '<span class="badge badge-gray">已停用</span>';
     h += '<tr><td><b>' + c[0] + '</b></td><td>' + c[1] + '</td><td>' + c[2] + '</td><td>' + status + '</td><td class="pk">' + (c[4]==='—' ? '—' : '$' + c[4]) + '</td></tr>';
@@ -775,11 +775,11 @@ function mgrOrders() {
   h += '<div class="perm-bar warn">🔒 Manager 无法看到金额的真实值。如需对账请联系 Admin。</div>';
   h += '<table class="biz"><thead><tr><th>订单号</th><th>客户</th><th>影片</th><th>金额 🔒</th><th>操作员</th><th>时间</th></tr></thead><tbody>';
   [
-    [16038,'MARY SMITH','BUCKET BROTHERHOOD','****','张经理','12-16 10:23'],
-    [16037,'PATRICIA JOHNSON','ROCKETEER MOTHER','****','王销售','12-16 09:15'],
+    [16038,'MARY SMITH','BUCKET BROTHERHOOD','****','mgr_test','12-16 10:23'],
+    [16037,'PATRICIA JOHNSON','ROCKETEER MOTHER','****','sh_sales','12-16 09:15'],
     [16036,'LINDA WILLIAMS','FORWARD TEMPLE','****','刘店员','12-16 09:02'],
-    [16035,'BARBARA JONES','GRIT CLOCKWORK','****','张经理','12-15 18:47'],
-    [16034,'SUSAN WILSON','STORM HEATHER','****','王销售','12-15 17:33']
+    [16035,'BARBARA JONES','GRIT CLOCKWORK','****','mgr_test','12-15 18:47'],
+    [16034,'SUSAN WILSON','STORM HEATHER','****','sh_sales','12-15 17:33']
   ].forEach(r => { h += '<tr><td class="pk">#' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td><span class="masked-val">****</span></td><td>' + r[4] + '</td><td style="color:#6b7280;font-size:11px">' + r[5] + '</td></tr>'; });
   h += '</tbody></table>';
   return h;
@@ -1098,15 +1098,15 @@ function empTable(name) {
 function empRentals() {
   let h = '<div class="emp-header">';
   h += '<div class="eh-greet">👋 你好，</div>';
-  h += '<div class="eh-name">赵小明</div>';
-  h += '<div class="eh-dept">门店-中关村店 · 店员 · userId=18</div>';
+  h += '<div class="eh-name">sh_sales</div>';
+  h += '<div class="eh-dept">上海销售部 · 店员 · userId=20</div>';
   h += '</div>';
   h += '<div class="emp-quick-row">';
   h += '<div class="emp-quick"><div class="eq-icon q1">🎟️</div><div><div class="eq-label">发起租赁</div><div class="eq-sub">为客户创建新订单</div></div></div>';
   h += '<div class="emp-quick"><div class="eq-icon q2">💰</div><div><div class="eq-label">收付款</div><div class="eq-sub">处理今天的待收款</div></div></div>';
   h += '<div class="emp-quick"><div class="eq-icon q3">↩️</div><div><div class="eq-label">归还登记</div><div class="eq-sub">5 份待归还</div></div></div>';
   h += '</div>';
-  h += '<div class="emp-list-title">📋 我处理过的租赁（仅 user_id=18 的行）</div>';
+  h += '<div class="emp-list-title">📋 我处理过的租赁（仅 user_id=20 的行）</div>';
   h += '<table class="biz"><thead><tr><th>租赁号</th><th>客户</th><th>影片</th><th>状态</th><th>时间</th></tr></thead><tbody>';
   [
     [16038,'MARY SMITH','BUCKET BROTHERHOOD','活跃租赁','今天 10:23'],
@@ -1127,7 +1127,7 @@ function empRentals() {
 
 function empOrders() {
   let h = empRentals().split('我处理过的租赁')[0];
-  h += '<div class="emp-list-title">💰 我收过的订单（仅 user_id=18 的 payment 行）</div>';
+  h += '<div class="emp-list-title">💰 我收过的订单（仅 user_id=20 的 payment 行）</div>';
   h += '<table class="biz"><thead><tr><th>订单号</th><th>客户</th><th>影片</th><th>金额</th><th>时间</th></tr></thead><tbody>';
   [
     [10018,'MARY SMITH','BUCKET BROTHERHOOD','$4.99','今天 10:23'],
@@ -1160,7 +1160,7 @@ function empTasks() {
   let h = empRentals().split('我处理过的租赁')[0];
   h += '<div class="emp-list-title">🔔 待办事项</div>';
   h += '<div class="task-card"><div class="tc-left"><div class="tc-status s-overdue">⚠️</div><div><div class="tc-title">催还逾期租赁 #16025</div><div class="tc-sub">客户 LINDA WILLIAMS · 逾期 3 天 · 今日必须联系</div></div></div><button class="tc-action">立即处理</button></div>';
-  h += '<div class="task-card"><div class="tc-left"><div class="tc-status s-due">⏰</div><div><div class="tc-title">盘点周五到店的新影片</div><div class="tc-sub">后天 · 10:00 · 中关村店仓库</div></div></div><button class="tc-action">开始盘点</button></div>';
+  h += '<div class="task-card"><div class="tc-left"><div class="tc-status s-due">⏰</div><div><div class="tc-title">盘点周五到店的新影片</div><div class="tc-sub">后天 · 10:00 · 上海销售部仓库</div></div></div><button class="tc-action">开始盘点</button></div>';
   h += '<div class="task-card"><div class="tc-left"><div class="tc-status s-active">📝</div><div><div class="tc-title">填写本月业绩小结</div><div class="tc-sub">截止 12月20日 · 已完成 70%</div></div></div><button class="tc-action">继续填写</button></div>';
   return h;
 }
