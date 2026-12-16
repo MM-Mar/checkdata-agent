@@ -1,0 +1,1202 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>业务数据管理台 · 角色化原型 v2</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+body{background:#f0f2f5;color:#1f2937}
+
+.proto-wrap{max-width:1440px;margin:0 auto;padding:16px}
+.proto-title{font-size:20px;font-weight:700;margin-bottom:2px}
+.proto-sub{color:#6b7280;margin-bottom:12px;font-size:12px}
+
+.role-switcher{display:flex;gap:6px;background:#fff;padding:6px;border-radius:10px;border:1px solid #e5e7eb;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.role-switcher button{flex:1;padding:10px 14px;border:1px solid transparent;border-radius:8px;cursor:pointer;background:transparent;font-weight:600;font-size:13px;transition:all .15s;color:#374151}
+.role-switcher button:hover{background:#f3f4f6}
+.role-switcher button.active{background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;box-shadow:0 2px 8px rgba(99,102,241,.3)}
+.role-switcher .rlabel{display:block;font-size:13px}
+.role-switcher .rdesc{display:block;font-size:10px;opacity:.7;margin-top:2px;font-weight:400}
+
+.app{background:#fff;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,.08);overflow:hidden;min-height:640px;display:flex;flex-direction:column}
+.app-topbar{background:linear-gradient(135deg,#1e1b4b,#312e81);color:#fff;padding:12px 24px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+.app-topbar .brand{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+.app-topbar .brand small{opacity:.4;font-weight:400;margin-left:4px}
+.app-topbar .user{font-size:12px;display:flex;align-items:center;gap:8px}
+.app-topbar .user .chip{background:rgba(255,255,255,.2);padding:3px 10px;border-radius:12px;font-size:11px}
+.app-body{display:flex;flex:1;min-height:0}
+.app-side{width:210px;background:#fafafa;border-right:1px solid #e5e7eb;flex-shrink:0;overflow-y:auto}
+.app-main{flex:1;padding:20px;overflow:auto;background:#fff}
+
+.side-section-title{font-size:10px;color:#9ca3af;text-transform:uppercase;padding:14px 16px 6px;letter-spacing:.8px}
+.side-item{padding:9px 16px;cursor:pointer;font-size:13px;color:#374151;border-left:3px solid transparent;display:flex;justify-content:space-between;align-items:center;transition:all .1s}
+.side-item:hover{background:#f3f4f6}
+.side-item.active{background:#eef2ff;border-left-color:#6366f1;color:#4338ca;font-weight:600}
+.side-item .sm{color:#9ca3af;font-size:11px}
+
+.side-admin .side-item.active{border-left-color:#ef4444;background:#fef2f2;color:#991b1b}
+.side-admin .side-section-title{color:#dc2626}
+.side-manager .side-item.active{border-left-color:#d97706;background:#fffbeb;color:#92400e}
+.side-manager .side-section-title{color:#b45309}
+.side-analyst .side-item.active{border-left-color:#2563eb;background:#eff6ff;color:#1e40af}
+.side-analyst .side-section-title{color:#1d4ed8}
+.side-employee .side-item.active{border-left-color:#059669;background:#ecfdf5;color:#065f46}
+.side-employee .side-section-title{color:#047857}
+
+.admin-kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.admin-kpi{background:linear-gradient(135deg,#1e293b,#334155);color:#fff;padding:14px;border-radius:10px}
+.admin-kpi .ak-label{font-size:11px;opacity:.7;margin-bottom:4px}
+.admin-kpi .ak-val{font-size:22px;font-weight:700;font-family:monospace}
+
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid #f3f4f6}
+.tb-title{font-size:15px;font-weight:700;color:#111827;display:flex;align-items:center;gap:10px}
+.tb-meta{font-size:11px;color:#6b7280;background:#f3f4f6;padding:3px 10px;border-radius:12px}
+.tb-actions{display:flex;gap:6px}
+.btn{padding:6px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;border:none;transition:all .12s}
+.btn-p{background:#6366f1;color:#fff}
+.btn-p:hover{background:#4f46e5}
+.btn-o{background:#fff;color:#374151;border:1px solid #d1d5db}
+.btn-o:hover{border-color:#6366f1;color:#6366f1}
+.btn-d{background:#ef4444;color:#fff}
+.btn-s{background:#10b981;color:#fff}
+
+table.biz{width:100%;border-collapse:collapse;font-size:13px}
+table.biz th{background:#f9fafb;padding:9px 11px;text-align:left;font-weight:600;color:#374151;border-bottom:2px solid #e5e7eb;white-space:nowrap;font-size:12px}
+table.biz td{padding:8px 11px;border-bottom:1px solid #f3f4f6;color:#1f2937}
+table.biz tr:hover td{background:#fafafa}
+.col-sens::after{content:"🔒";margin-left:3px;font-size:9px;vertical-align:middle}
+.masked-val{color:#9ca3af;font-family:monospace;background:#f3f4f6;padding:1px 6px;border-radius:3px;font-size:11px}
+.pk{color:#6366f1;font-weight:600;font-family:monospace}
+.tech-col{color:#d1d5db;font-size:11px}
+.badge{padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600}
+.badge-g{background:#dcfce7;color:#15803d}
+.badge-x{background:#fee2e2;color:#dc2626}
+.badge-b{background:#dbeafe;color:#2563eb}
+.badge-y{background:#fef3c7;color:#d97706}
+.badge-gray{background:#f3f4f6;color:#6b7280}
+.row-actions{display:flex;gap:4px}
+.act-btn{padding:2px 7px;border-radius:3px;font-size:10px;border:1px solid #d1d5db;background:#fff;cursor:pointer}
+.act-btn:hover{border-color:#6366f1;color:#6366f1}
+.act-btn.del:hover{border-color:#ef4444;color:#ef4444}
+
+.audit-row{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #f3f4f6;font-size:12px}
+.audit-row .at{color:#9ca3af;width:130px;flex-shrink:0;font-family:monospace;font-size:11px}
+.audit-row .ao{font-weight:600;width:80px;flex-shrink:0}
+.audit-row .aa{width:60px;flex-shrink:0}
+.audit-row .ad{color:#6b7280;flex:1}
+
+.mgr-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding:14px 18px;background:linear-gradient(135deg,#fef3c7,#fde68a);border-radius:10px;border:1px solid #fcd34d}
+.mgr-header .mh-left{display:flex;align-items:center;gap:12px}
+.mgr-header .mh-dept{font-size:16px;font-weight:700;color:#92400e}
+.mgr-header .mh-period{font-size:11px;color:#b45309;background:rgba(255,255,255,.5);padding:3px 10px;border-radius:12px}
+
+.mgr-kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.mgr-kpi{padding:16px;border-radius:10px;border:1px solid #e5e7eb;background:#fff}
+.mgr-kpi .mk-label{font-size:11px;color:#6b7280;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+.mgr-kpi .mk-val{font-size:24px;font-weight:700;color:#111827}
+.mgr-kpi .mk-trend{font-size:10px;margin-top:4px;font-weight:600}
+.mgr-kpi .mk-trend.up{color:#10b981}
+.mgr-kpi .mk-trend.down{color:#ef4444}
+.mgr-kpi.mk1{border-left:4px solid #6366f1}
+.mgr-kpi.mk2{border-left:4px solid #10b981}
+.mgr-kpi.mk3{border-left:4px solid #f59e0b}
+.mgr-kpi.mk4{border-left:4px solid #ef4444}
+
+.mgr-section{margin-bottom:16px}
+.mgr-section-title{font-size:14px;font-weight:700;color:#111827;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.mgr-section-title::before{content:"";width:4px;height:16px;background:#d97706;border-radius:2px}
+
+.mgr-employee-row{display:flex;gap:14px;padding:10px 0;border-bottom:1px solid #f3f4f6;align-items:center;font-size:12px}
+.mgr-employee-row .me-avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0}
+.mgr-employee-row .me-info{flex:1}
+.mgr-employee-row .me-name{font-weight:600;color:#111827}
+.mgr-employee-row .me-sub{color:#9ca3af;font-size:11px;margin-top:2px}
+.mgr-employee-row .me-stat{color:#374151;font-family:monospace;font-weight:600;font-size:11px}
+
+.anlay-kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.anlay-kpi{background:linear-gradient(135deg,#eff6ff,#dbeafe);border:1px solid #bfdbfe;padding:14px;border-radius:10px}
+.anlay-kpi .ak-label{font-size:11px;color:#1e40af;margin-bottom:4px}
+.anlay-kpi .ak-val{font-size:22px;font-weight:700;color:#1e3a8a}
+
+.anlay-chart-row{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:16px}
+.anlay-card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px}
+.anlay-card-title{font-size:13px;font-weight:700;margin-bottom:10px;color:#111827;display:flex;justify-content:space-between;align-items:center}
+.anlay-card-title select{padding:3px 8px;border:1px solid #d1d5db;border-radius:4px;font-size:11px;background:#fff}
+
+.bar-row{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:5px}
+.bar-row .bl{width:70px;color:#6b7280;text-align:right;flex-shrink:0}
+.bar-row .bt{flex:1;height:16px;background:#f3f4f6;border-radius:3px;overflow:hidden}
+.bar-row .bf{height:100%;border-radius:3px;transition:width .3s}
+.bar-row .bv{width:55px;color:#374151;font-weight:600;font-family:monospace;font-size:11px}
+
+.line-chart{height:180px;display:flex;align-items:flex-end;gap:6px;padding:10px 0}
+.line-col{flex:1;background:linear-gradient(180deg,#2563eb,#93c5fd);border-radius:3px 3px 0 0;position:relative;min-height:4px;transition:all .2s;cursor:pointer}
+.line-col:hover{background:linear-gradient(180deg,#1d4ed8,#60a5fa)}
+.line-col::after{content:attr(data-val);position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:9px;color:#374151;font-weight:600;opacity:0}
+.line-col:hover::after{opacity:1}
+.line-labels{display:flex;gap:6px;font-size:9px;color:#9ca3af;padding:4px 0 0}
+
+.drill-row{background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:14px;margin-top:12px}
+.drill-row-title{font-size:12px;font-weight:600;color:#6b7280;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+
+.hash-val{font-family:monospace;color:#6366f1;background:#eef2ff;padding:2px 6px;border-radius:4px;font-size:11px}
+.apply-btn{padding:4px 10px;background:#fef3c7;border:1px solid #fcd34d;border-radius:4px;font-size:11px;color:#92400e;cursor:pointer;font-weight:600}
+
+.emp-header{background:linear-gradient(135deg,#10b981,#059669);color:#fff;padding:24px;border-radius:10px;margin-bottom:16px;position:relative;overflow:hidden}
+.emp-header::after{content:"";position:absolute;top:-30px;right:-30px;width:120px;height:120px;background:rgba(255,255,255,.15);border-radius:50%}
+.emp-header .eh-greet{font-size:11px;opacity:.8;margin-bottom:4px}
+.emp-header .eh-name{font-size:22px;font-weight:700}
+.emp-header .eh-dept{font-size:12px;opacity:.8;margin-top:4px}
+
+.emp-quick-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.emp-quick{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:12px}
+.emp-quick:hover{border-color:#10b981;box-shadow:0 4px 12px rgba(16,185,129,.15);transform:translateY(-2px)}
+.emp-quick .eq-icon{width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.emp-quick .eq-icon.q1{background:#dbeafe}
+.emp-quick .eq-icon.q2{background:#fef3c7}
+.emp-quick .eq-icon.q3{background:#fce7f3}
+.emp-quick .eq-label{font-size:13px;font-weight:600;color:#111827}
+.emp-quick .eq-sub{font-size:11px;color:#6b7280;margin-top:2px}
+
+.task-card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.task-card .tc-left{display:flex;align-items:center;gap:12px}
+.task-card .tc-status{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px}
+.task-card .tc-status.s-overdue{background:#fee2e2;color:#dc2626}
+.task-card .tc-status.s-due{background:#fef3c7;color:#d97706}
+.task-card .tc-status.s-active{background:#dbeafe;color:#2563eb}
+.task-card .tc-title{font-size:13px;font-weight:600;color:#111827}
+.task-card .tc-sub{font-size:11px;color:#6b7280;margin-top:2px}
+.task-card .tc-action{padding:5px 12px;background:#10b981;color:#fff;border:none;border-radius:5px;font-size:11px;cursor:pointer;font-weight:600}
+.task-card .tc-action:hover{background:#059669}
+
+.emp-list-title{font-size:14px;font-weight:700;color:#111827;margin:16px 0 10px;display:flex;align-items:center;gap:8px}
+.emp-list-title::before{content:"";width:4px;height:16px;background:#10b981;border-radius:2px}
+
+.section-title{font-size:14px;font-weight:700;color:#111827;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.section-title::before{content:"";width:4px;height:16px;background:#6366f1;border-radius:2px}
+.perm-bar{padding:10px 14px;border-radius:6px;font-size:12px;margin-bottom:12px}
+.perm-bar.info{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af}
+.perm-bar.warn{background:#fffbeb;border:1px solid #fcd34d;color:#92400e}
+.perm-bar.danger{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+
+.chip-filter{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:12px;font-size:11px;color:#4338ca;margin-right:6px}
+.chip-filter .x{cursor:pointer;font-weight:700}
+
+.anlay-tabs{display:flex;gap:4px;margin-bottom:14px;border-bottom:2px solid #e5e7eb;padding-bottom:0}
+.anlay-tabs button{padding:8px 16px;background:none;border:none;cursor:pointer;font-size:13px;font-weight:600;color:#6b7280;border-bottom:2px solid transparent;margin-bottom:-2px}
+.anlay-tabs button.active{color:#1e40af;border-bottom-color:#2563eb}
+
+.qb-row{display:flex;align-items:center;gap:8px;padding:10px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;margin-bottom:8px;font-size:12px}
+.qb-row select,.qb-row input{padding:4px 8px;border:1px solid #d1d5db;border-radius:4px;font-size:12px;background:#fff}
+.qb-add{padding:6px 12px;background:#6366f1;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer}
+
+.scope-bar{display:flex;align-items:center;gap:12px;padding:8px 20px;background:linear-gradient(135deg,#f0f4ff,#faf5ff);border-bottom:1px solid #e5e7eb;font-size:12px;color:#6b7280}
+.scope-bar .sb-label{font-weight:600;color:#4f46e5}
+.scope-bar .sb-scope{font-weight:600;color:#374151;background:#fff;padding:3px 10px;border-radius:6px;border:1px solid #e5e7eb}
+.scope-bar .sb-data{color:#9ca3af}
+.scope-bar .sb-sel{margin-left:auto;padding:4px 10px;border:1px solid #d1d5db;border-radius:6px;background:#fff;font-size:12px;cursor:pointer}
+.scope-bar .sb-sel:focus{outline:none;border-color:#6366f1}
+.scope-bar .sb-hint{color:#6b7280;font-size:11px;margin-left:8px}
+.side-market{background:#fef3c7;border-right:3px solid #f59e0b}
+</style>
+</head>
+<body>
+<div class="proto-wrap">
+<div class="proto-title">🎬 DVD 租赁业务 · 数据管理台</div>
+<div class="proto-sub">按角色重设计的产品原型 v2 —— 每个角色拿到的是为他设计的独立产品，不是同一个页面的不同补丁</div>
+
+<div class="role-switcher">
+  <button data-r="admin" class="active">
+    <span class="rlabel">👑 Admin · 数据运维台</span>
+    <span class="rdesc">ALL scope · 全表全字段 · CRUD · 导出</span>
+  </button>
+  <button data-r="manager">
+    <span class="rlabel">👔 Manager · 部门经营视图</span>
+    <span class="rdesc">DEPT_AND_SUB · KPI按层级汇总 · 员工管理</span>
+  </button>
+  <button data-r="analyst">
+    <span class="rlabel">🔍 Analyst · 分析工作台</span>
+    <span class="rdesc">DEPT(多部门) · 聚合看板 · 跨区下钻</span>
+  </button>
+  <button data-r="market_staff">
+    <span class="rlabel">🛒 Market · 业务明细视图</span>
+    <span class="rdesc">DEPT(多部门) · 明细行 · 营销选品</span>
+  </button>
+  <button data-r="employee">
+    <span class="rlabel">👤 Employee · 个人工作台</span>
+    <span class="rdesc">SELF scope · 仅 user_id 行 · 无 CRUD</span>
+  </button>
+</div>
+
+<div class="app">
+  <div class="app-topbar">
+    <div class="brand" id="topBrand">🗄️ 数据运维台 <small>| checkdata-agent</small></div>
+    <div class="user" id="topUser"></div>
+  </div>
+  <div class="scope-bar" id="scopeBar"></div>
+  <div class="app-body">
+    <div class="app-side" id="side"></div>
+    <div class="app-main" id="main"></div>
+  </div>
+</div>
+</div>
+
+<script>
+const DEPT_TREE = {
+  100: { name: 'Checkdata 科技集团', parent: 0 },
+  201: { name: '华东大区', parent: 100, subs: [210,220,230] },
+  301: { name: '华南大区', parent: 100, subs: [310,320] },
+  210: { name: '上海分公司', parent: 201, subs: [211,212,213] },
+  220: { name: '杭州分公司', parent: 201, subs: [221,222,223] },
+  230: { name: '南京分公司', parent: 201, subs: [231,232,233] },
+  310: { name: '广州分公司', parent: 301, subs: [311,312,313] },
+  320: { name: '深圳分公司', parent: 301, subs: [321,322] },
+  211: { name: '上海销售部', parent: 210 },
+  212: { name: '上海售后部', parent: 210 },
+  213: { name: '上海市场部', parent: 210 },
+  221: { name: '杭州销售部', parent: 220 },
+  222: { name: '杭州市场部', parent: 220 },
+  223: { name: '杭州售后部', parent: 220 },
+  231: { name: '南京销售部', parent: 230 },
+  232: { name: '南京售后部', parent: 230 },
+  233: { name: '南京市场部', parent: 230 },
+  311: { name: '广州销售部', parent: 310 },
+  312: { name: '广州市场部', parent: 310 },
+  313: { name: '广州售后部', parent: 310 }
+};
+
+function deptSubtree(rootId) {
+  const out = [rootId];
+  const n = DEPT_TREE[rootId];
+  if (n.subs) n.subs.forEach(s => out.push(...deptSubtree(s)));
+  return out;
+}
+
+const ROLE = {
+  admin: {
+    name: 'admin', nickname: '超级管理员', userId: 1,
+    roleCode: 'admin', dataScope: 'ALL',
+    deptIds: [100], deptScopeLabel: '全集团（ALL）',
+    canExport: true, canCrud: true, brand: '🗄️ 数据运维台',
+    sideClass: 'side-admin',
+    nav: [
+      { group: '运维管理', items: [
+        { label: '📋 表管理', key: 'tables', badge: '15' },
+        { label: '🔐 字段权限配置', key: 'perms' },
+        { label: '📦 导入导出任务', key: 'import' },
+        { label: '📊 系统指标', key: 'sys' }
+      ]},
+      { group: '业务数据（全表全字段）', items: [
+        { label: '👥 customer', key: 't_customer' },
+        { label: '🎬 film', key: 't_film' },
+        { label: '💰 payment', key: 't_payment' },
+        { label: '🎟️ rental', key: 't_rental' },
+        { label: '📦 inventory', key: 't_inventory' },
+        { label: '📍 address', key: 't_address' },
+        { label: '👤 actor', key: 't_actor' },
+        { label: '🏷️ category', key: 't_category' }
+      ]},
+      { group: '系统', items: [
+        { label: '📜 审计日志', key: 'audit' },
+        { label: '👥 用户管理', key: 'users' },
+        { label: '🏢 部门管理', key: 'depts' }
+      ]}
+    ]
+  },
+  manager: {
+    name: 'mgr_test', nickname: '华东大区主管', userId: 10,
+    roleCode: 'manager', dataScope: 'DEPT_AND_SUB',
+    deptIds: [201], deptScopeLabel: '华东大区',
+    scopeLevels: [
+      { label: '华东大区（含 3 分公司 · 9 部门）', rootId: 201, customers: 238, rentals: 6421, revenue: 27078, staff: 12 },
+      { label: '上海分公司（含 3 部门）', rootId: 210, customers: 86, rentals: 2358, revenue: 9971, staff: 5 },
+      { label: '上海销售部（单部门）', rootId: 211, customers: 34, rentals: 921, revenue: 3890, staff: 2 }
+    ],
+    scopeSelIdx: 0,
+    canExport: false, canCrud: false, brand: '📈 部门经营视图',
+    sideClass: 'side-manager',
+    nav: [
+      { group: '经营概览', items: [
+        { label: '📊 部门 KPI', key: 'kpi' },
+        { label: '📈 租赁趋势', key: 'trend' },
+        { label: '🔥 热门影片', key: 'hot' }
+      ]},
+      { group: '团队管理', items: [
+        { label: '👥 本部门员工', key: 'staff' },
+        { label: '📋 员工操作记录', key: 'ops' }
+      ]},
+      { group: '业务数据（已过滤）', items: [
+        { label: '👥 部门客户', key: 'cust' },
+        { label: '💰 部门订单', key: 'orders' }
+      ]}
+    ]
+  },
+  analyst: {
+    name: 'cross_analyst', nickname: '跨区分析员', userId: 27,
+    roleCode: 'analyst', dataScope: 'DEPT',
+    deptIds: [211,212,213,221,222,223],
+    deptScopeLabel: '上海 3 部门 + 杭州 3 部门（共 6 个）',
+    canExport: false, canCrud: false, brand: '📊 分析工作台',
+    sideClass: 'side-analyst',
+    nav: [
+      { group: '仪表盘', items: [
+        { label: '🏠 首页看板', key: 'home' },
+        { label: '📈 租赁趋势分析', key: 'trend' },
+        { label: '🎬 影片分类分析', key: 'genre' },
+        { label: '⭐ 评分分布分析', key: 'rating' }
+      ]},
+      { group: '查询与构建', items: [
+        { label: '🔧 自定义指标', key: 'metric' },
+        { label: '🧮 聚合查询构建器', key: 'query' },
+        { label: '📋 我的报表', key: 'reports' }
+      ]},
+      { group: '数据说明', items: [
+        { label: '📚 业务维度字典', key: 'dims' },
+        { label: '🔑 字段敏感级说明', key: 'sens' }
+      ]}
+    ]
+  },
+  market_staff: {
+    name: 'sh_market', nickname: '上海市场专员', userId: 33,
+    roleCode: 'market_staff', dataScope: 'DEPT',
+    deptIds: [211,212,213],
+    deptScopeLabel: '上海销售部 + 售后部 + 市场部（共 3 个）',
+    canExport: false, canCrud: false, brand: '🛒 市场业务视图',
+    sideClass: 'side-market',
+    nav: [
+      { group: '业务查询', items: [
+        { label: '👥 客户名录（明细）', key: 'customers' },
+        { label: '💰 订单明细', key: 'orders' },
+        { label: '🎟️ 租赁明细', key: 'rentals' },
+        { label: '🎬 影片库', key: 'films' }
+      ]},
+      { group: '市场工具', items: [
+        { label: '🎯 营销选品', key: 'campaign' },
+        { label: '📤 客户触达', key: 'reach' }
+      ]},
+      { group: '数据说明', items: [
+        { label: '📚 我的范围', key: 'scope' },
+        { label: '🔑 脱敏说明', key: 'mask' }
+      ]}
+    ]
+  },
+  employee: {
+    name: 'sh_sales', nickname: '上海销售员', userId: 20,
+    roleCode: 'employee', dataScope: 'SELF',
+    deptIds: [211], deptScopeLabel: '仅 user_id = 20 的行',
+    canExport: false, canCrud: false, brand: '🏠 我的工作台',
+    sideClass: 'side-employee',
+    nav: [
+      { group: '快捷入口', items: [
+        { label: '🎟️ 我的租赁', key: 'rentals' },
+        { label: '💰 我的订单', key: 'orders' },
+        { label: '👥 我的客户', key: 'customers' },
+        { label: '🔔 待办事项', key: 'tasks', badge: '3' }
+      ]},
+      { group: '业务数据（可查但仅 SELF 过滤）', items: [
+        { label: '👥 customer', key: 't_customer' },
+        { label: '🎬 film', key: 't_film' },
+        { label: '💰 payment', key: 't_payment' },
+        { label: '🎟️ rental', key: 't_rental' }
+      ]},
+      { group: '个人', items: [
+        { label: '📊 本月业绩', key: 'perf' },
+        { label: '⚙️ 个人设置', key: 'set' }
+      ]}
+    ]
+  }
+};
+
+let curRole = 'admin';
+let curKey = 'tables';
+
+function scopeSelHtml() {
+  const r = ROLE[curRole];
+  if (curRole !== 'manager' || !r.scopeLevels) return '';
+  let opts = r.scopeLevels.map((s,i) => '<option value="' + i + '" ' + (i===r.scopeSelIdx?'selected':'') + '>' + s.label + '</option>').join('');
+  return '<select class="sb-sel" onchange="changeMgrScope(this.value)"><option disabled>📌 切换查看范围：</option>' + opts + '</select>';
+}
+
+function changeMgrScope(idx) {
+  ROLE.manager.scopeSelIdx = parseInt(idx);
+  renderTop();
+  renderMain();
+}
+
+function renderTop() {
+  const r = ROLE[curRole];
+  document.getElementById('topBrand').innerHTML = r.brand + ' <small>| checkdata-agent</small>';
+  const scopeIcon = r.dataScope === 'ALL' ? '🌐' : r.dataScope === 'DEPT_AND_SUB' ? '🌳' : r.dataScope === 'DEPT' ? '📂' : r.dataScope === 'SELF' ? '👤' : '🔒';
+  document.getElementById('topUser').innerHTML =
+    '<span>👤 ' + r.nickname + '</span>' +
+    '<span class="chip">' + r.roleCode + '</span>' +
+    '<span class="chip">' + scopeIcon + ' ' + r.dataScope + '</span>' +
+    '<span class="chip" style="opacity:.7">userId=' + r.userId + '</span>';
+  let sb = '<span class="sb-label">🔐 数据范围：</span>';
+  if (r.dataScope === 'ALL') {
+    sb += '<span class="sb-scope">🌐 全集团所有部门所有行</span><span class="sb-data">· 15 表可查 · 可导出 · 无行级过滤</span>';
+  } else if (r.dataScope === 'DEPT_AND_SUB') {
+    const curScope = r.scopeLevels ? r.scopeLevels[r.scopeSelIdx] : null;
+    const rootId = curScope ? curScope.rootId : r.deptIds[0];
+    const subtree = deptSubtree(rootId);
+    const deptCount = subtree.length - 1;
+    sb += '<span class="sb-scope">🌳 ' + (curScope ? curScope.label : r.deptScopeLabel) + '</span>';
+    sb += '<span class="sb-data">· dept_id IN (' + subtree.join(',') + ') · 共 ' + deptCount + ' 个子部门</span>';
+  } else if (r.dataScope === 'DEPT') {
+    const names = r.deptIds.map(id => DEPT_TREE[id] ? DEPT_TREE[id].name : '?').join('、');
+    sb += '<span class="sb-scope">📂 ' + r.deptScopeLabel + '</span>';
+    sb += '<span class="sb-data">· dept_id IN (' + r.deptIds.join(',') + ') · 覆盖部门：' + names + '</span>';
+  } else if (r.dataScope === 'SELF') {
+    sb += '<span class="sb-scope">👤 ' + r.deptScopeLabel + '</span>';
+    sb += '<span class="sb-data">· 所有 15 表可查，行级强制 WHERE user_id = ' + r.userId + '</span>';
+  }
+  sb += scopeSelHtml();
+  document.getElementById('scopeBar').innerHTML = sb;
+}function renderSide() {
+  const el = document.getElementById('side');
+  const r = ROLE[curRole];
+  let html = '<div class="' + r.sideClass + '">';
+  r.nav.forEach(group => {
+    html += '<div class="side-section-title">' + group.group + '</div>';
+    group.items.forEach(it => {
+      const badge = it.badge ? ' <span class="sm">' + it.badge + '</span>' : '';
+      const active = it.key === curKey ? ' active' : '';
+      html += '<div class="side-item' + active + '" onclick="nav(\'' + it.key + '\')">' +
+        it.label + badge + '</div>';
+    });
+  });
+  html += '</div>';
+  el.innerHTML = html;
+}function nav(k) { curKey = k; renderTop(); renderSide(); renderMain(); }
+
+function renderMain() {
+  const r = ROLE[curRole];
+  if (r.roleCode === 'admin') return renderAdmin();
+  if (r.roleCode === 'manager') return renderManager();
+  if (r.roleCode === 'analyst') return renderAnalyst();
+  if (r.roleCode === 'market_staff') return renderMarket();
+  if (r.roleCode === 'employee') return renderEmployee();
+}
+
+// ==================== ADMIN ====================
+function renderAdmin() {
+  if (curKey.startsWith('t_')) return adminTable(curKey.substring(2));
+  switch(curKey) {
+    case 'tables': return adminTableList();
+    case 'perms': return adminPermConfig();
+    case 'import': return adminImport();
+    case 'sys': return adminSysMetrics();
+    case 'audit': return adminAudit();
+    case 'users': return adminUsers();
+    case 'depts': return adminDepts();
+    default: return adminTableList();
+  }
+}
+
+function adminTableList() {
+  const tables = [
+    { name: 'customer', rows: 599, cols: 7, sens: ['email'], crud: true, canExp: true },
+    { name: 'film', rows: 1000, cols: 13, sens: [], crud: true, canExp: true },
+    { name: 'actor', rows: 200, cols: 3, sens: [], crud: true, canExp: true },
+    { name: 'category', rows: 16, cols: 2, sens: [], crud: true, canExp: true },
+    { name: 'payment', rows: 16044, cols: 8, sens: ['amount'], crud: true, canExp: true },
+    { name: 'rental', rows: 16044, cols: 7, sens: [], crud: true, canExp: true },
+    { name: 'inventory', rows: 4581, cols: 5, sens: [], crud: true, canExp: true },
+    { name: 'address', rows: 603, cols: 4, sens: ['phone'], crud: true, canExp: true },
+    { name: 'store', rows: 2, cols: 4, sens: [], crud: true, canExp: true },
+    { name: 'country', rows: 109, cols: 3, sens: [], crud: true, canExp: true },
+    { name: 'city', rows: 600, cols: 4, sens: [], crud: true, canExp: true },
+    { name: 'film_actor', rows: 5462, cols: 2, sens: [], crud: true, canExp: true },
+    { name: 'film_category', rows: 1000, cols: 2, sens: [], crud: true, canExp: true },
+    { name: 'film_text', rows: 1000, cols: 3, sens: [], crud: false, canExp: false },
+    { name: 'language', rows: 6, cols: 3, sens: [], crud: false, canExp: false }
+  ];
+  let h = '<div class="admin-kpi-grid">';
+  h += '<div class="admin-kpi"><div class="ak-label">业务表数量</div><div class="ak-val">15</div></div>';
+  h += '<div class="admin-kpi"><div class="ak-label">总数据行</div><div class="ak-val">46,229</div></div>';
+  h += '<div class="admin-kpi"><div class="ak-label">敏感字段</div><div class="ak-val">4</div></div>';
+  h += '<div class="admin-kpi"><div class="ak-label">今日审计</div><div class="ak-val">12</div></div>';
+  h += '</div>';
+  h += '<div class="toolbar"><div class="tb-title">📋 表管理 <span class="tb-meta">共 15 张业务表 · 全部可 CRUD</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-p">➕ 新建表</button><button class="btn btn-o">🔄 刷新缓存</button></div></div>';
+  h += '<table class="biz"><thead><tr><th>表名</th><th>行数</th><th>列数</th><th>敏感字段</th><th>CRUD</th><th>导出</th><th>操作</th></tr></thead><tbody>';
+  tables.forEach(t => {
+    h += '<tr><td><b>' + t.name + '</b></td><td class="pk">' + t.rows.toLocaleString() + '</td><td>' + t.cols + '</td>';
+    h += '<td>' + (t.sens.length ? t.sens.map(s=>'<span class="badge badge-x">'+s+'</span>').join(' ') : '<span style="color:#d1d5db">—</span>') + '</td>';
+    h += '<td>' + (t.crud ? '<span class="badge badge-g">✓ 全开</span>' : '<span class="badge badge-gray">只读</span>') + '</td>';
+    h += '<td>' + (t.canExp ? '<span class="badge badge-g">✓</span>' : '<span class="badge badge-gray">—</span>') + '</td>';
+    h += '<td class="row-actions"><button class="act-btn" onclick="nav(\'t_'+t.name+'\')">打开</button><button class="act-btn">结构</button><button class="act-btn">权限</button></td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function adminTable(name) {
+  if (name === 'customer') {
+    let h = '<div class="toolbar"><div class="tb-title">👥 customer <span class="tb-meta">全列 7 · 敏感字段 1 (email) · 599 行</span></div>';
+    h += '<div class="tb-actions"><button class="btn btn-p">➕ 新增客户</button><button class="btn btn-o">📤 导出 CSV</button><button class="btn btn-o">📊 导出 Excel</button><button class="btn btn-o">📥 导入 Excel</button><button class="btn btn-d">🗑️ 批量删除</button></div></div>';
+    h += '<table class="biz"><thead><tr><th class="tech-col">customer_id 🔑</th><th>store_id</th><th>first_name</th><th>last_name</th><th class="col-sens">email</th><th>active</th><th class="tech-col">create_date</th><th>操作</th></tr></thead><tbody>';
+    [
+      [1,1,'MARY','SMITH','MARY.SMITH@sakilacustomer.org',true,'2006-02-14 22:04:37'],
+      [2,1,'PATRICIA','JOHNSON','PATRICIA.JOHNSON@sakilacustomer.org',true,'2006-02-14 22:04:37'],
+      [3,2,'LINDA','WILLIAMS','LINDA.WILLIAMS@sakilacustomer.org',true,'2006-02-14 22:04:37'],
+      [4,1,'BARBARA','JONES','BARBARA.JONES@sakilacustomer.org',true,'2006-02-14 22:04:38'],
+      [5,2,'ELIZABETH','BROWN','ELIZABETH.BROWN@sakilacustomer.org',false,'2006-02-14 22:04:38']
+    ].forEach(r => {
+      h += '<tr><td class="pk">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td>';
+      h += '<td>' + (r[5] ? '<span class="badge badge-g">活跃</span>' : '<span class="badge badge-gray">停用</span>') + '</td>';
+      h += '<td class="tech-col">' + r[6] + '</td><td class="row-actions"><button class="act-btn">✏️</button><button class="act-btn del">🗑️</button></td></tr>';
+    });
+    h += '</tbody></table>';
+    h += '<div class="perm-bar info">🔐 ADMIN 视角：所有字段完整可见。非管理员将对 email 脱敏显示（M***@...）。</div>';
+    return h;
+  }
+  if (name === 'payment') {
+    let h = '<div class="toolbar"><div class="tb-title">💰 payment <span class="tb-meta">全列 8 · 敏感字段 1 (amount) · 16,044 行 · 含 dept_id / user_id</span></div>';
+    h += '<div class="tb-actions"><button class="btn btn-p">➕ 新增支付</button><button class="btn btn-o">📤 导出 CSV</button><button class="btn btn-d">🗑️ 批量删除</button></div></div>';
+    h += '<table class="biz"><thead><tr><th class="tech-col">payment_id</th><th>customer_id</th><th>customer_name</th><th class="col-sens">amount</th><th>payment_date</th><th>dept_id</th><th>user_id</th><th>操作</th></tr></thead><tbody>';
+    [
+      [10001,1,'MARY SMITH',4.99,'2005-05-24 22:53:30',2,11],
+      [10002,2,'PATRICIA JOHNSON',2.99,'2005-05-25 01:49:58',2,11],
+      [10003,3,'LINDA WILLIAMS',6.99,'2005-05-25 02:21:35',2,11],
+      [10004,4,'BARBARA JONES',0.99,'2005-05-25 04:24:45',5,14],
+      [10005,6,'JENNIFER DAVIS',2.99,'2005-05-25 06:32:07',7,18]
+    ].forEach(r => {
+      h += '<tr><td class="pk">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td><b>$' + r[3] + '</b></td><td style="color:#6b7280;font-size:11px">' + r[4] + '</td><td>' + r[5] + '</td><td>' + r[6] + '</td><td class="row-actions"><button class="act-btn">✏️</button><button class="act-btn del">🗑️</button></td></tr>';
+    });
+    h += '</tbody></table>';
+    h += '<div class="perm-bar info">🔐 ADMIN 视角：全部门全人员数据。非管理员将：① 按 dept_id/user_id 过滤行；② amount 脱敏为 ****</div>';
+    return h;
+  }
+  let h = '<div class="toolbar"><div class="tb-title">🎬 ' + name + ' <span class="tb-meta">通用表视图</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-p">➕ 新增</button><button class="btn btn-o">📤 导出</button></div></div>';
+  h += '<div style="text-align:center;padding:40px;color:#9ca3af">表「' + name + '」的完整表视图（略）</div>';
+  return h;
+}
+
+function adminPermConfig() {
+  const rows = [
+    { table: 'customer', col: 'email', roles: ['manager','analyst','employee'], method: 'mask_first_char' },
+    { table: 'payment', col: 'amount', roles: ['manager','analyst','employee'], method: 'replace_with_asterisks' },
+    { table: 'address', col: 'phone', roles: ['manager','analyst','employee'], method: 'mask_middle' },
+    { table: 'staff', col: 'password', roles: ['all'], method: 'never_return' },
+    { table: 'payment', col: 'dept_id', roles: ['manager','analyst'], method: 'filter_by_user_dept' },
+    { table: 'payment', col: 'user_id', roles: ['employee'], method: 'filter_by_current_user' }
+  ];
+  let h = '<div class="toolbar"><div class="tb-title">🔐 字段级权限配置 <span class="tb-meta">敏感字段脱敏策略 + 行级数据权限规则</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-p">➕ 新增规则</button><button class="btn btn-o">📋 导出策略</button></div></div>';
+  h += '<table class="biz"><thead><tr><th>表名</th><th>字段</th><th>生效角色</th><th>脱敏/过滤方法</th><th>操作</th></tr></thead><tbody>';
+  rows.forEach(r => {
+    h += '<tr><td><b>' + r.table + '</b></td><td><span class="badge badge-x">' + r.col + '</span></td>';
+    h += '<td>' + r.roles.map(x => '<span class="badge badge-b">' + x + '</span>').join(' ') + '</td>';
+    h += '<td><code style="background:#f3f4f6;padding:2px 6px;border-radius:3px;font-size:11px">' + r.method + '</code></td>';
+    h += '<td class="row-actions"><button class="act-btn">✏️</button><button class="act-btn del">🗑️</button></td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function adminImport() {
+  let h = '<div class="toolbar"><div class="tb-title">📦 导入导出任务 <span class="tb-meta">最近 20 条任务</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-p">📥 新建导入</button><button class="btn btn-o">📤 新建导出</button></div></div>';
+  h += '<table class="biz"><thead><tr><th>时间</th><th>类型</th><th>目标表</th><th>行数</th><th>操作人</th><th>状态</th></tr></thead><tbody>';
+  [
+    ['2026-12-16 10:23','导出','customer',599,'admin','success'],
+    ['2026-12-16 09:15','导入','payment',12500,'admin','success'],
+    ['2026-12-15 16:42','导出','film',1000,'admin','success'],
+    ['2026-12-15 14:10','导入','customer',85,'admin','failed']
+  ].forEach(t => {
+    h += '<tr><td style="color:#6b7280;font-size:11px;font-family:monospace">' + t[0] + '</td>';
+    h += '<td>' + (t[1]==='导出' ? '<span class="badge badge-b">导出</span>' : '<span class="badge badge-y">导入</span>') + '</td>';
+    h += '<td><b>' + t[2] + '</b></td><td class="pk">' + t[3].toLocaleString() + '</td><td>' + t[4] + '</td>';
+    h += '<td>' + (t[6]==='success' ? '<span class="badge badge-g">✅ 成功</span>' : '<span class="badge badge-x">❌ 失败</span>') + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function adminSysMetrics() {
+  let h = '<div class="toolbar"><div class="tb-title">📊 系统指标</div></div>';
+  h += '<div class="admin-kpi-grid">';
+  h += '<div class="admin-kpi"><div class="ak-label">在线会话</div><div class="ak-val">7</div></div>';
+  h += '<div class="admin-kpi"><div class="ak-label">今日 API 调用</div><div class="ak-val">1,247</div></div>';
+  h += '<div class="admin-kpi"><div class="ak-label">平均响应</div><div class="ak-val">86ms</div></div>';
+  h += '<div class="admin-kpi"><div class="ak-label">错误率</div><div class="ak-val">0.12%</div></div>';
+  h += '</div>';
+  return h;
+}
+
+function adminAudit() {
+  let h = '<div class="toolbar"><div class="tb-title">📜 审计日志 <span class="tb-meta">可追溯所有数据变更</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-o">🔍 筛选</button><button class="btn btn-o">📤 导出</button></div></div>';
+  [
+    ['2026-12-16 10:23:47','admin','EXPORT','导出 customer 表 599 行到 CSV'],
+    ['2026-12-16 09:15:22','admin','IMPORT','向 payment 表导入 12500 行'],
+    ['2026-12-15 18:42:10','张经理','QUERY','查询 payment 表（自动部门过滤）'],
+    ['2026-12-15 17:33:05','admin','UPDATE','更新 customer_id=5 的 active 字段'],
+    ['2026-12-15 16:12:08','李分析','QUERY','访问 payment 表（金额脱敏）'],
+    ['2026-12-15 14:50:33','admin','CREATE','在字段权限配置中新增规则'],
+    ['2026-12-15 11:22:17','赵小明','CREATE','创建新租赁订单 #16030']
+  ].forEach(l => {
+    const act = l[2];
+    const badge = act==='EXPORT' ? '<span class="badge badge-b">EXPORT</span>' :
+                  act==='IMPORT' ? '<span class="badge badge-y">IMPORT</span>' :
+                  act==='UPDATE' ? '<span class="badge badge-y">UPDATE</span>' :
+                  act==='DELETE' ? '<span class="badge badge-x">DELETE</span>' :
+                  act==='CREATE' ? '<span class="badge badge-g">CREATE</span>' :
+                  '<span class="badge badge-gray">QUERY</span>';
+    h += '<div class="audit-row"><div class="at">' + l[0] + '</div><div class="ao">' + l[1] + '</div><div class="aa">' + badge + '</div><div class="ad">' + l[3] + '</div></div>';
+  });
+  return h;
+}
+
+function adminUsers() {
+  let h = '<div class="toolbar"><div class="tb-title">👥 用户管理 <span class="tb-meta">18 个用户 · 4 种角色</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-p">➕ 新增用户</button></div></div>';
+  h += '<table class="biz"><thead><tr><th>用户名</th><th>姓名</th><th>部门</th><th>角色</th><th>状态</th></tr></thead><tbody>';
+  [
+    ['admin','王大锤','技术部','admin','active'],
+    ['manager_zhang','张经理','运营部','manager','active'],
+    ['analyst_li','李分析','数据分析部','analyst','active'],
+    ['emp_zhao','赵小明','门店-中关村店','employee','active'],
+    ['emp_wang','王销售','销售部','employee','active']
+  ].forEach(u => {
+    h += '<tr><td class="pk">' + u[0] + '</td><td>' + u[1] + '</td><td>' + u[2] + '</td>';
+    const roleCls = u[3]==='admin' ? 'badge-x' : u[3]==='manager' ? 'badge-y' : u[3]==='analyst' ? 'badge-b' : 'badge-gray';
+    h += '<td><span class="badge ' + roleCls + '">' + u[3] + '</span></td>';
+    h += '<td>' + (u[4]==='active' ? '<span class="badge badge-g">启用</span>' : '<span class="badge badge-gray">停用</span>') + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function adminDepts() {
+  return '<div class="toolbar"><div class="tb-title">🏢 部门管理</div></div><div style="padding:40px;text-align:center;color:#9ca3af">部门管理视图（略）</div>';
+}
+
+// ==================== MANAGER ====================
+function renderManager() {
+  switch(curKey) {
+    case 'kpi': return mgrKpi();
+    case 'trend': return mgrTrend();
+    case 'hot': return mgrHot();
+    case 'staff': return mgrStaff();
+    case 'ops': return mgrOps();
+    case 'cust': return mgrCustomer();
+    case 'orders': return mgrOrders();
+    default: return mgrKpi();
+  }
+}
+
+function mgrKpi() {
+  const curScope = ROLE.manager.scopeLevels[ROLE.manager.scopeSelIdx];
+  let h = '<div class="mgr-header">';
+  h += '<div class="mh-left"><span style="font-size:32px">🏢</span><div><div class="mh-dept">' + curScope.label + '</div>';
+  h += '<div style="font-size:11px;color:#b45309;margin-top:3px">DEPT_AND_SUB 视角 · 数据来自 subtree dept_id IN (' + curScope.rootId + ' 的所有子节点)</div></div></div>';
+  h += '<span class="mh-period">📅 2026年12月 · 本月至今</span></div>';
+  h += '<div class="mgr-kpi-row">';
+  h += '<div class="mgr-kpi mk1"><div class="mk-label">🎟️ 租赁数</div><div class="mk-val">' + curScope.rentals.toLocaleString() + '</div><div class="mk-trend up">↑ 12.3% 环比</div></div>';
+  h += '<div class="mgr-kpi mk2"><div class="mk-label">💰 营收</div><div class="mk-val">$' + curScope.revenue.toLocaleString() + '</div><div class="mk-trend up">↑ 8.7%</div></div>';
+  h += '<div class="mgr-kpi mk3"><div class="mk-label">👥 活跃客户</div><div class="mk-val">' + curScope.customers.toLocaleString() + '</div><div class="mk-trend down">↓ 2.1%</div></div>';
+  h += '<div class="mgr-kpi mk4"><div class="mk-label">👤 下属员工</div><div class="mk-val">' + curScope.staff + ' 人</div><div class="mk-trend up">在职</div></div>';
+  h += '</div>';
+  h += '<div class="perm-bar info">💡 KPI 范围：' + curScope.label + '。切换顶部范围条下拉菜单可查看不同层级汇总数字。</div>';
+  return h;
+}
+function mgrTrend() {
+  let h = mgrKpi();
+  h += '<div class="anlay-card" style="margin-top:16px">';
+  h += '<div class="anlay-card-title">📈 本部门租赁趋势（近 14 天）<select><option>租赁数</option><option>营收</option></select></div>';
+  const days = [42,38,55,61,48,72,85,90,78,95,110,105,118,125];
+  const max = Math.max(...days);
+  h += '<div class="line-chart">';
+  days.forEach((v) => { h += '<div class="line-col" data-val="' + v + '" style="height:' + (v/max*100) + '%"></div>'; });
+  h += '</div><div class="line-labels">';
+  days.forEach((_,i) => { h += '<span>D' + (i+1) + '</span>'; });
+  h += '</div></div>';
+  return h;
+}
+
+function mgrHot() {
+  let h = '<div class="mgr-section"><div class="mgr-section-title">🔥 本部门热门影片 TOP 10</div>';
+  h += '<table class="biz"><thead><tr><th>排名</th><th>影片</th><th>分类</th><th>本部门租赁次数</th><th>贡献营收</th></tr></thead><tbody>';
+  [
+    ['🥇 1','BUCKET BROTHERHOOD','Action',18,'$89.82'],
+    ['🥈 2','ROCKETEER MOTHER','Comedy',16,'$79.84'],
+    ['🥉 3','FORWARD TEMPLE','Drama',15,'$44.85'],
+    ['4','GRIT CLOCKWORK','Sports',14,'$41.86'],
+    ['5','JUGGLER HARDLY','Animation',12,'$11.88']
+  ].forEach(r => { h += '<tr><td style="font-size:16px">' + r[0] + '</td><td><b>' + r[1] + '</b></td><td><span class="badge badge-b">' + r[2] + '</span></td><td class="pk">' + r[3] + ' 次</td><td class="pk">$' + r[4] + '</td></tr>'; });
+  h += '</tbody></table></div>';
+  return h;
+}
+
+function mgrStaff() {
+  const curScope = ROLE.manager.scopeLevels[ROLE.manager.scopeSelIdx];
+  const isDeptOnly = ROLE.manager.scopeSelIdx === 2;
+  const staff = [
+    { name: '张经理', role: '部门主管', rentals: 847, revenue: 3722 },
+    { name: '王销售', role: '销售专员', rentals: 612, revenue: 2688 },
+    { name: '刘店员', role: '门店店员', rentals: 543, revenue: 2341 },
+    { name: '陈助理', role: '行政助理', rentals: 412, revenue: 1738 },
+    { name: '赵新人', role: '实习店员', rentals: 315, revenue: 1994 }
+  ];
+  let h = '<div class="mgr-section"><div class="mgr-section-title">👥 ' + curScope.label + ' · 员工表现排行</div>';
+  h += '<div style="font-size:11px;color:#6b7280;margin-bottom:10px">数据来自 payment 表 staff_id 维度聚合，范围：dept_id IN (' + curScope.rootId + ' 子树)</div>';
+  h += '<table class="biz"><thead><tr><th>姓名</th><th>角色</th><th>本月租赁</th><th>贡献营收</th><th>排名</th></tr></thead><tbody>';
+  staff.forEach((s,i) => {
+    h += '<tr><td><b>' + s.name + '</b></td><td>' + s.role + '</td><td class="pk">' + s.rentals + '</td><td class="pk">$' + s.revenue.toLocaleString() + '</td><td>🥇🥈🥉'.charAt(i) || (i+1).toString() + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  h += '<div class="perm-bar info">💡 Manager 只能看下属员工，不跨部门。范围：' + curScope.label + '</div>';
+  return h;
+}
+function mgrCustomer() {
+  let h = '<div class="toolbar"><div class="tb-title">👥 部门客户 <span class="tb-meta">已按 dept_id 过滤 · 312 条</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-o" disabled style="opacity:.4;cursor:not-allowed">📤 导出（仅 Admin）</button></div></div>';
+  h += '<div class="perm-bar warn">🔒 Manager 只读模式。无导入、导出、增删改按钮。邮箱已脱敏。</div>';
+  h += '<table class="biz"><thead><tr><th>姓名</th><th>邮箱 🔒</th><th>门店</th><th>状态</th><th>本月本部门消费</th></tr></thead><tbody>';
+  [
+    ['MARY SMITH','M***@sakilacustomer.org','中关村店','活跃','$24.95'],
+    ['PATRICIA JOHNSON','P***@sakilacustomer.org','五道口店','活跃','$16.98'],
+    ['LINDA WILLIAMS','L***@sakilacustomer.org','中关村店','活跃','$6.99'],
+    ['BARBARA JONES','B***@sakilacustomer.org','望京店','活跃','$0.99'],
+    ['ELIZABETH BROWN','E***@sakilacustomer.org','五道口店','已停用','—']
+  ].forEach(c => {
+    const status = c[3]==='活跃' ? '<span class="badge badge-g">活跃</span>' : '<span class="badge badge-gray">已停用</span>';
+    h += '<tr><td><b>' + c[0] + '</b></td><td>' + c[1] + '</td><td>' + c[2] + '</td><td>' + status + '</td><td class="pk">' + (c[4]==='—' ? '—' : '$' + c[4]) + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function mgrOrders() {
+  let h = '<div class="toolbar"><div class="tb-title">💰 部门订单 <span class="tb-meta">已按 dept_id 过滤 · amount 已脱敏</span></div></div>';
+  h += '<div class="perm-bar warn">🔒 Manager 无法看到金额的真实值。如需对账请联系 Admin。</div>';
+  h += '<table class="biz"><thead><tr><th>订单号</th><th>客户</th><th>影片</th><th>金额 🔒</th><th>操作员</th><th>时间</th></tr></thead><tbody>';
+  [
+    [16038,'MARY SMITH','BUCKET BROTHERHOOD','****','张经理','12-16 10:23'],
+    [16037,'PATRICIA JOHNSON','ROCKETEER MOTHER','****','王销售','12-16 09:15'],
+    [16036,'LINDA WILLIAMS','FORWARD TEMPLE','****','刘店员','12-16 09:02'],
+    [16035,'BARBARA JONES','GRIT CLOCKWORK','****','张经理','12-15 18:47'],
+    [16034,'SUSAN WILSON','STORM HEATHER','****','王销售','12-15 17:33']
+  ].forEach(r => { h += '<tr><td class="pk">#' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td><span class="masked-val">****</span></td><td>' + r[4] + '</td><td style="color:#6b7280;font-size:11px">' + r[5] + '</td></tr>'; });
+  h += '</tbody></table>';
+  return h;
+}
+
+// ==================== ANALYST ====================
+function renderAnalyst() {
+  switch(curKey) {
+    case 'home': return anlayHome();
+    case 'trend': return anlayTrend();
+    case 'genre': return anlayGenre();
+    case 'rating': return anlayRating();
+    case 'metric': return anlayMetric();
+    case 'query': return anlayQuery();
+    case 'reports': return anlayReports();
+    case 'dims': return anlayDims();
+    case 'sens': return anlaySens();
+    default: return anlayHome();
+  }
+}
+
+function anlayHome() {
+  let h = '<div class="perm-bar info">🔍 Analyst 工作台 · 默认落在图表和聚合视图。所有数据自动按部门过滤，敏感字段脱敏/哈希。明细数据需申请权限。</div>';
+  h += '<div class="anlay-kpi-row">';
+  h += '<div class="anlay-kpi"><div class="ak-label">📊 可分析客户数（聚合维度）</div><div class="ak-val">599</div></div>';
+  h += '<div class="anlay-kpi"><div class="ak-label">💰 全量营收（聚合值）</div><div class="ak-val">$67,406</div></div>';
+  h += '<div class="anlay-kpi"><div class="ak-label">🎟️ 总租赁次数</div><div class="ak-val">16,044</div></div>';
+  h += '</div>';
+  h += '<div class="anlay-chart-row">';
+  h += '<div class="anlay-card"><div class="anlay-card-title">📈 月度租赁数趋势 <select><option>近 12 月</option><option>近 6 月</option></select></div>';
+  const monthVals = [1420, 1580, 1390, 1720, 1850, 1620, 1980, 2100, 1890, 2200, 2340, 2450];
+  const mM = Math.max(...monthVals);
+  h += '<div class="line-chart">';
+  monthVals.forEach(v => { h += '<div class="line-col" data-val="' + v + '" style="height:' + (v/mM*100) + '%"></div>'; });
+  h += '</div><div class="line-labels">';
+  monthVals.forEach((_,i) => { h += '<span>M'+(i+1)+'</span>'; });
+  h += '</div></div>';
+  h += '<div class="anlay-card"><div class="anlay-card-title">🎬 影片分类分布 TOP 6</div>';
+  const genres = [['Action',820],['Comedy',750],['Drama',680],['Sports',620],['Animation',580],['Family',510]];
+  const gM = genres[0][1];
+  genres.forEach(g => {
+    h += '<div class="bar-row"><span class="bl">' + g[0] + '</span><div class="bt"><div class="bf" style="width:' + (g[1]/gM*100) + '%;background:linear-gradient(90deg,#2563eb,#93c5fd)"></div></div><span class="bv">' + g[1] + '</span></div>';
+  });
+  h += '</div></div>';
+  h += '<div class="anlay-card"><div class="anlay-card-title">⭐ 评分分布</div>';
+  const ratings = [['G',180],['PG',240],['PG-13',320],['R',200],['NC-17',60]];
+  const rM = ratings[2][1];
+  ratings.forEach(r => {
+    h += '<div class="bar-row"><span class="bl">' + r[0] + '</span><div class="bt"><div class="bf" style="width:' + (r[1]/rM*100) + '%;background:linear-gradient(90deg,#f59e0b,#fcd34d)"></div></div><span class="bv">' + r[1] + '</span></div>';
+  });
+  h += '</div>';
+  h += '<div class="drill-row"><div class="drill-row-title">🔎 下钻示例：按 月份 × 门店 统计租赁数（聚合表，非明细行）</div>';
+  h += '<table class="biz"><thead><tr><th>月份</th><th>门店 1</th><th>门店 2</th><th>合计</th></tr></thead><tbody>';
+  h += '<tr><td>12月</td><td style="color:#1e40af">1,420</td><td style="color:#1e40af">1,030</td><td class="pk">2,450</td></tr>';
+  h += '<tr><td>11月</td><td style="color:#1e40af">1,350</td><td style="color:#1e40af">990</td><td class="pk">2,340</td></tr>';
+  h += '</tbody></table>';
+  h += '<div style="margin-top:10px;font-size:11px;color:#6b7280">如需查看具体某笔租赁的客户邮箱、支付金额等明细，请 <button class="apply-btn">👉 申请明细权限</button></div>';
+  h += '</div>';
+  return h;
+}
+
+function anlayTrend() { return anlayHome(); }
+function anlayGenre() { return anlayHome(); }
+function anlayRating() { return anlayHome(); }
+
+function anlayMetric() {
+  let h = '<div class="toolbar"><div class="tb-title">🔧 自定义指标 <span class="tb-meta">基于聚合计算，不触碰明细数据</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-p">➕ 新建指标</button></div></div>';
+  h += '<table class="biz"><thead><tr><th>指标名</th><th>计算逻辑</th><th>数据源</th><th>更新频率</th><th>操作</th></tr></thead><tbody>';
+  [
+    ['客户复购率','count(distinct customer_id where rentals>1) / count(distinct customer_id)','rental','日','编辑'],
+    ['门店坪效','sum(payment.amount) / store.sqft','payment + store','小时','编辑'],
+    ['影片滞销率','count(film where rentals<3) / count(film)','film + rental','日','编辑'],
+    ['活跃客户占比','count(distinct customer where active=true) / count(distinct customer)','customer','日','编辑']
+  ].forEach(m => {
+    h += '<tr><td><b>' + m[0] + '</b></td><td style="font-family:monospace;font-size:11px;color:#1e40af">' + m[1] + '</td><td>' + m[2] + '</td><td><span class="badge badge-gray">' + m[3] + '</span></td><td class="row-actions"><button class="act-btn">✏️</button></td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function anlayQuery() {
+  let h = '<div class="toolbar"><div class="tb-title">🧮 聚合查询构建器 <span class="tb-meta">只能构建 GROUP BY / 聚合查询，不能 SELECT 明细行</span></div></div>';
+  h += '<div class="perm-bar warn">⚠️ Analyst 不能构建 SELECT * FROM payment 这种明细查询。后端强制要求所有查询必须包含 GROUP BY + 聚合函数。</div>';
+  h += '<div class="section-title">📐 当前查询</div>';
+  h += '<div class="qb-row"><b>FROM</b><select><option>payment</option><option>rental</option><option>customer</option></select></div>';
+  h += '<div class="qb-row"><b>GROUP BY</b><select><option>category</option><option>store_id</option><option>rating</option><option>month(payment_date)</option></select><select><option>, rating</option><option>, store_id</option><option></option></select></div>';
+  h += '<div class="qb-row"><b>SELECT</b><select><option>COUNT(*)</option><option>SUM(amount)</option><option>AVG(amount)</option><option>COUNT(DISTINCT customer_id)</option></select></div>';
+  h += '<div style="margin-bottom:12px"><button class="qb-add">➕ 添加聚合</button></div>';
+  h += '<div class="qb-row"><b>WHERE</b><select><option>amount</option><option>payment_date</option></select><select><option>BETWEEN</option><option>></option><option><</option></select><input value="1.99" style="width:80px"><b>AND</b><select><option>dept_id</option></select><input value="2" style="width:60px"></div>';
+  h += '<div style="margin-top:12px"><button class="btn btn-p">▶️ 执行查询</button> <button class="btn btn-o">💾 保存为报表</button></div>';
+  h += '<div style="margin-top:16px" class="anlay-card"><div class="anlay-card-title">📊 查询预览结果（聚合表）</div>';
+  h += '<table class="biz"><thead><tr><th>分类</th><th>评分</th><th>租赁次数</th><th>总营收</th></tr></thead><tbody>';
+  [['Action','PG-13',820,'$4,120'],['Comedy','PG',750,'$3,780'],['Drama','R',680,'$3,420'],['Sports','PG',620,'$3,110']].forEach(r => {
+    h += '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td class="pk">' + r[2] + '</td><td class="pk">' + r[3] + '</td></tr>';
+  });
+  h += '</tbody></table></div>';
+  return h;
+}
+
+function anlayReports() {
+  let h = '<div class="toolbar"><div class="tb-title">📋 我的报表</div><div class="tb-actions"><button class="btn btn-p">➕ 新建报表</button></div></div>';
+  h += '<table class="biz"><thead><tr><th>报表名</th><th>类型</th><th>更新时间</th><th>行数</th><th>操作</th></tr></thead><tbody>';
+  [['月度营收汇总','聚合','今天 08:00','12','查看'],['影片分类分布','聚合','今天 08:00','16','查看'],['客户活跃分析','聚合','昨天 08:00','6','查看'],['门店对比看板','聚合','每天 08:00','2','查看']].forEach(r => {
+    h += '<tr><td><b>' + r[0] + '</b></td><td><span class="badge badge-b">' + r[1] + '</span></td><td style="color:#6b7280;font-size:11px">' + r[2] + '</td><td class="pk">' + r[3] + '</td><td class="row-actions"><button class="act-btn">打开</button></td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function anlayDims() {
+  let h = '<div class="toolbar"><div class="tb-title">📚 业务维度字典</div></div>';
+  h += '<p style="font-size:12px;color:#6b7280;margin-bottom:12px">以下维度表可用于 GROUP BY / JOIN 聚合分析。仅暴露维度表，不暴露业务明细行。</p>';
+  h += '<table class="biz"><thead><tr><th>维度表</th><th>字段</th><th>说明</th><th>行数</th></tr></thead><tbody>';
+  [
+    ['category','name','16 种影片分类','16'],
+    ['rating','rating','G / PG / PG-13 / R / NC-17','5'],
+    ['store','store_id, address','门店维度','2'],
+    ['country/city','name','地理维度','709']
+  ].forEach(r => {
+    h += '<tr><td><b>' + r[0] + '</b></td><td style="font-family:monospace;font-size:11px;color:#1e40af">' + r[1] + '</td><td>' + r[2] + '</td><td class="pk">' + r[3] + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function anlaySens() {
+  let h = '<div class="toolbar"><div class="tb-title">🔑 字段敏感级说明</div></div>';
+  h += '<table class="biz"><thead><tr><th>表.字段</th><th>敏感度</th><th>Analyst 可见形式</th><th>示例</th></tr></thead><tbody>';
+  [
+    ['customer.email','🔴 高','哈希值','<span class="hash-val">SHA256(...)前8位</span>'],
+    ['payment.amount','🔴 高','聚合值','SUM(amount) / AVG(amount)'],
+    ['address.phone','🟡 中','掩码','138****5678'],
+    ['customer.first_name','🟢 低','完整','MARY'],
+    ['film.title','🟢 低','完整','BUCKET BROTHERHOOD']
+  ].forEach(r => {
+    h += '<tr><td><code style="background:#f3f4f6;padding:2px 6px;border-radius:3px;font-size:11px">' + r[0] + '</code></td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+// ==================== MARKET STAFF ====================
+function renderMarket() {
+  switch(curKey) {
+    case 'customers': return marketCustomers();
+    case 'orders': return marketOrders();
+    case 'rentals': return marketRentals();
+    case 'films': return marketFilms();
+    case 'campaign': return marketCampaign();
+    case 'reach': return marketReach();
+    case 'scope': return marketScope();
+    case 'mask': return marketMask();
+    default: return marketCustomers();
+  }
+}
+
+function marketCustomers() {
+  let h = '<div class="toolbar"><div class="tb-title">👥 客户名录（明细行） <span class="tb-meta">DEPT scope · 3 部门合并 · customer 表</span></div>';
+  h += '<div class="tb-actions"><input placeholder="搜索姓名/电话..."></div></div>';
+  h += '<table class="biz"><thead><tr><th>姓名</th><th>电话</th><th>邮箱</th><th>最近租赁</th><th>活跃</th></tr></thead><tbody>';
+  [
+    ['MARY SMITH','+86 138****5678','M***@sakila.org','BUCKET BROTHERHOOD 3天前','活跃'],
+    ['PATRICIA JOHNSON','+86 139****1234','P***@sakila.org','ROCKETEER 1周前','活跃'],
+    ['LINDA WILLIAMS','+86 137****9012','L***@sakila.org','FORWARD TEMPLE 2周前','活跃'],
+    ['BARBARA JONES','+86 136****5432','B***@sakila.org','—','已停用'],
+    ['ELIZABETH BROWN','+86 135****7890','E***@sakila.org','GRIT CLOCKWORK 昨天','活跃']
+  ].forEach(r => {
+    h += '<tr><td><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  h += '<div class="perm-bar warn">⚠️ Market 看到的是明细行（不是聚合表），但敏感字段已脱敏。看不到的：customer_id 技术主键、完整 email/phone。</div>';
+  return h;
+}
+
+function marketOrders() {
+  let h = '<div class="toolbar"><div class="tb-title">💰 订单明细 <span class="tb-meta">payment 表 · 仅我负责的 3 部门</span></div></div>';
+  h += '<table class="biz"><thead><tr><th>订单日期</th><th>客户</th><th>影片</th><th>金额</th></tr></thead><tbody>';
+  [
+    ['2026-12-16','MARY SMITH','BUCKET BROTHERHOOD','$4.99'],
+    ['2026-12-15','PATRICIA JOHNSON','ROCKETEER MOTHER','$2.99'],
+    ['2026-12-15','LINDA WILLIAMS','FORWARD TEMPLE','$6.99'],
+    ['2026-12-14','JENNIFER DAVIS','GRIT CLOCKWORK','$0.99'],
+    ['2026-12-14','BARBARA JONES','JUGGLER HARDLY','$2.99']
+  ].forEach(r => {
+    h += '<tr><td style="color:#6b7280;font-size:12px">' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td class="pk">' + r[3] + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  h += '<div class="perm-bar info">💡 Market 能看订单明细用于营销触达，看不到 payment_id / staff_id / dept_id 技术字段，也没有导出按钮。</div>';
+  return h;
+}
+
+function marketRentals() {
+  let h = '<div class="toolbar"><div class="tb-title">🎟️ 租赁明细 <span class="tb-meta">rental 表</span></div></div>';
+  h += '<table class="biz"><thead><tr><th>客户</th><th>影片</th><th>租赁日期</th><th>归还状态</th></tr></thead><tbody>';
+  [
+    ['MARY SMITH','BUCKET BROTHERHOOD','2026-12-15','活跃'],
+    ['PATRICIA JOHNSON','ROCKETEER MOTHER','2026-12-10','已归还'],
+    ['LINDA WILLIAMS','FORWARD TEMPLE','2026-12-12','逾期 1 天'],
+    ['JENNIFER DAVIS','GRIT CLOCKWORK','2026-12-14','活跃'],
+    ['BARBARA JONES','JUGGLER HARDLY','2026-12-08','已归还']
+  ].forEach(r => {
+    const st = r[3];
+    const cls = st === '活跃' ? 'badge-b' : st === '已归还' ? 'badge-g' : 'badge-x';
+    h += '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td style="color:#6b7280;font-size:12px">' + r[2] + '</td><td><span class="badge ' + cls + '">' + st + '</span></td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function marketFilms() {
+  let h = '<div class="toolbar"><div class="tb-title">🎬 影片库 <span class="tb-meta">film 表 · 用于营销选品</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-o">🔍 筛选：Action</button><button class="btn btn-o">⭐ 评分 ≥ 4</button></div></div>';
+  h += '<table class="biz"><thead><tr><th>影片</th><th>分类</th><th>评分</th><th>片长</th><th>本部门租赁</th></tr></thead><tbody>';
+  [
+    ['BUCKET BROTHERHOOD','Action','★★★★☆','115分','18 次'],
+    ['ROCKETEER MOTHER','Comedy','★★★★★','100分','16 次'],
+    ['FORWARD TEMPLE','Drama','★★★☆☆','128分','15 次'],
+    ['GRIT CLOCKWORK','Sports','★★★★☆','98分','14 次'],
+    ['JUGGLER HARDLY','Animation','★★★★★','85分','12 次']
+  ].forEach(r => {
+    h += '<tr><td><b>' + r[0] + '</b></td><td><span class="badge badge-b">' + r[1] + '</span></td><td>' + r[2] + '</td><td>' + r[3] + '</td><td class="pk">' + r[4] + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function marketCampaign() {
+  let h = '<div class="perm-bar info">🎯 营销选品工具</div>';
+  h += '<div style="text-align:center;padding:60px;color:#9ca3af">根据"本部门热门影片 TOP"自动生成活动方案（略）<br><br>可用信息：film.title, film.rating, rental 明细行</div>';
+  return h;
+}
+
+function marketReach() {
+  let h = '<div class="perm-bar info">📤 客户触达</div>';
+  h += '<div style="text-align:center;padding:60px;color:#9ca3af">选择客户 + 发送营销内容（略）<br><br>可用信息：客户名录（脱敏 phone/email）</div>';
+  return h;
+}
+
+function marketScope() {
+  const r = ROLE.market_staff;
+  const deptNames = r.deptIds.map(id => DEPT_TREE[id].name).join('、');
+  let h = '<div class="toolbar"><div class="tb-title">📚 我的数据范围</div></div>';
+  h += '<div class="perm-bar info">当前用户：' + r.nickname + ' (' + r.userId + ') · roleCode=' + r.roleCode + ' · dataScope=DEPT</div>';
+  h += '<table class="biz"><thead><tr><th>维度</th><th>值</th><th>后端 WHERE 条件</th></tr></thead><tbody>';
+  h += '<tr><td>挂载部门</td><td>' + deptNames + '</td><td><code>dept_id IN (' + r.deptIds.join(',') + ')</code></td></tr>';
+  h += '<tr><td>表可查</td><td>15 张业务表</td><td>无表级限制</td></tr>';
+  h += '<tr><td>导出权限</td><td>❌ 不可导出</td><td><code>can_export = 0</code></td></tr>';
+  h += '<tr><td>CRUD</td><td>❌ 只读</td><td>无写入 API</td></tr>';
+  h += '</tbody></table>';
+  h += '<div class="perm-bar warn">📌 注意：Market 和 Analyst 有相同的 dataScope=DEPT 和相同的表权限，但产品定位完全不同——Market 落明细，Analyst 落聚合。权限表没表达这个差异，靠角色 roleCode 在前端做导航分叉。</div>';
+  return h;
+}
+
+function marketMask() {
+  let h = '<div class="toolbar"><div class="tb-title">🔑 敏感字段脱敏说明</div></div>';
+  h += '<table class="biz"><thead><tr><th>表.字段</th><th>敏感度</th><th>Market 看到什么</th><th>示例</th></tr></thead><tbody>';
+  h += '<tr><td>customer.email</td><td><span class="badge badge-x">🔴 高</span></td><td>首字母 + ***</td><td><code>M***@sakila.org</code></td></tr>';
+  h += '<tr><td>address.phone</td><td><span class="badge badge-y">🟡 中</span></td><td>中间 4 位掩码</td><td><code>+86 138****5678</code></td></tr>';
+  h += '<tr><td>payment.amount</td><td><span class="badge badge-x">🔴 高</span></td><td>完整可看（Market 需要做选品定价）</td><td><code>$4.99</code></td></tr>';
+  h += '<tr><td>所有 tech-col（id/dept_id/user_id）</td><td>🟢 低</td><td>隐藏不显示</td><td>—</td></tr>';
+  h += '</tbody></table>';
+  return h;
+}
+
+
+// ==================== EMPLOYEE ====================
+function renderEmployee() {
+  if (curKey.startsWith('t_')) return empTable(curKey.substring(2));
+  switch(curKey) {
+    case 'rentals': return empRentals();
+    case 'orders': return empOrders();
+    case 'customers': return empCustomers();
+    case 'tasks': return empTasks();
+    case 'perf': return empPerf();
+    case 'set': return empSettings();
+    default: return empRentals();
+  }
+}
+
+function empTable(name) {
+  const r = ROLE.employee;
+  const uid = r.userId;
+  let h = '<div class="toolbar"><div class="tb-title">' + name + ' <span class="tb-meta">dataScope=SELF · 强制 WHERE user_id=' + uid + '</span></div>';
+  h += '<div class="tb-actions"><button class="btn btn-o" disabled>📤 导出（不可用）</button><button class="btn btn-d" disabled>🗑️ 删除（不可用）</button></div></div>';
+  if (name === 'customer') {
+    h += '<table class="biz"><thead><tr><th>姓名</th><th>电话</th><th>邮箱</th></tr></thead><tbody>';
+    h += '<tr><td><b>MARY SMITH</b></td><td>+86 138****5678</td><td>M***@sakila.org</td></tr>';
+    h += '</tbody></table>';
+    h += '<div class="perm-bar info">💡 Employee 查询 customer 表，后端自动追加 <code>WHERE user_id=' + uid + '</code>，只返回我处理过的客户行（1 行）。email/phone 已脱敏。</div>';
+  } else if (name === 'payment') {
+    h += '<table class="biz"><thead><tr><th>订单日期</th><th>客户</th><th>金额</th></tr></thead><tbody>';
+    h += '<tr><td style="color:#6b7280">2026-12-16</td><td>MARY SMITH</td><td class="pk">$4.99</td></tr>';
+    h += '<tr><td style="color:#6b7280">2026-12-15</td><td>PATRICIA JOHNSON</td><td class="pk">$2.99</td></tr>';
+    h += '</tbody></table>';
+    h += '<div class="perm-bar info">💡 Employee 查询 payment 表，强制 <code>WHERE staff_id=' + uid + '</code>，只返回我经手的订单。看不到 payment_id / dept_id。</div>';
+  } else if (name === 'rental') {
+    h += '<table class="biz"><thead><tr><th>客户</th><th>影片</th><th>状态</th><th>日期</th></tr></thead><tbody>';
+    h += '<tr><td>MARY SMITH</td><td>BUCKET BROTHERHOOD</td><td><span class="badge badge-b">活跃</span></td><td>2026-12-15</td></tr>';
+    h += '<tr><td>PATRICIA JOHNSON</td><td>ROCKETEER MOTHER</td><td><span class="badge badge-g">已归还</span></td><td>2026-12-10</td></tr>';
+    h += '</tbody></table>';
+    h += '<div class="perm-bar info">💡 Employee 只能看到自己处理的租赁。WHERE staff_id=' + uid + '。</div>';
+  } else if (name === 'film') {
+    h += '<table class="biz"><thead><tr><th>影片</th><th>分类</th><th>评分</th></tr></thead><tbody>';
+    h += '<tr><td><b>BUCKET BROTHERHOOD</b></td><td><span class="badge badge-b">Action</span></td><td>★★★★☆</td></tr>';
+    h += '<tr><td><b>ROCKETEER MOTHER</b></td><td><span class="badge badge-b">Comedy</span></td><td>★★★★★</td></tr>';
+    h += '</tbody></table>';
+    h += '<div class="perm-bar info">💡 film 表是公共字典，SELF scope 不额外过滤，但 Employee 看不到 film_id 技术字段。</div>';
+  } else {
+    h += '<div style="text-align:center;padding:40px;color:#9ca3af">表「' + name + '」已按 SELF scope 过滤</div>';
+  }
+  h += '<div class="perm-bar warn">🔒 所有 15 表 Employee 都能查询，但后端强制 SELF 行级过滤 + 敏感字段脱敏。没有 CRUD 按钮，没有导出按钮。</div>';
+  return h;
+}
+
+function empRentals() {
+  let h = '<div class="emp-header">';
+  h += '<div class="eh-greet">👋 你好，</div>';
+  h += '<div class="eh-name">赵小明</div>';
+  h += '<div class="eh-dept">门店-中关村店 · 店员 · userId=18</div>';
+  h += '</div>';
+  h += '<div class="emp-quick-row">';
+  h += '<div class="emp-quick"><div class="eq-icon q1">🎟️</div><div><div class="eq-label">发起租赁</div><div class="eq-sub">为客户创建新订单</div></div></div>';
+  h += '<div class="emp-quick"><div class="eq-icon q2">💰</div><div><div class="eq-label">收付款</div><div class="eq-sub">处理今天的待收款</div></div></div>';
+  h += '<div class="emp-quick"><div class="eq-icon q3">↩️</div><div><div class="eq-label">归还登记</div><div class="eq-sub">5 份待归还</div></div></div>';
+  h += '</div>';
+  h += '<div class="emp-list-title">📋 我处理过的租赁（仅 user_id=18 的行）</div>';
+  h += '<table class="biz"><thead><tr><th>租赁号</th><th>客户</th><th>影片</th><th>状态</th><th>时间</th></tr></thead><tbody>';
+  [
+    [16038,'MARY SMITH','BUCKET BROTHERHOOD','活跃租赁','今天 10:23'],
+    [16035,'SUSAN WILSON','STORM HEATHER','已归还','昨天 18:47'],
+    [16030,'JENNIFER DAVIS','RUGRATS SHARE','活跃租赁','昨天 14:50'],
+    [16028,'PATRICIA JOHNSON','ROCKETEER MOTHER','已归还','2天前 09:15'],
+    [16025,'LINDA WILLIAMS','FORWARD TEMPLE','逾期归还','3天前 09:02']
+  ].forEach(r => {
+    const st = r[3]==='活跃租赁' ? '<span class="badge badge-b">' + r[3] + '</span>' :
+               r[3]==='已归还' ? '<span class="badge badge-g">' + r[3] + '</span>' :
+               '<span class="badge badge-x">' + r[3] + '</span>';
+    h += '<tr><td class="pk">#' + r[0] + '</td><td>' + r[1] + '</td><td><b>' + r[2] + '</b></td><td>' + st + '</td><td style="color:#6b7280;font-size:11px">' + r[4] + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  h += '<div class="perm-bar info">💡 Employee 只能看到自己处理的租赁。customer/film 等技术表对 Employee 完全不可见。</div>';
+  return h;
+}
+
+function empOrders() {
+  let h = empRentals().split('我处理过的租赁')[0];
+  h += '<div class="emp-list-title">💰 我收过的订单（仅 user_id=18 的 payment 行）</div>';
+  h += '<table class="biz"><thead><tr><th>订单号</th><th>客户</th><th>影片</th><th>金额</th><th>时间</th></tr></thead><tbody>';
+  [
+    [10018,'MARY SMITH','BUCKET BROTHERHOOD','$4.99','今天 10:23'],
+    [10015,'SUSAN WILSON','STORM HEATHER','$2.99','昨天 18:47'],
+    [10010,'JENNIFER DAVIS','RUGRATS SHARE','$0.99','昨天 14:50']
+  ].forEach(r => {
+    h += '<tr><td class="pk">#' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td class="pk">' + r[3] + '</td><td style="color:#6b7280;font-size:11px">' + r[4] + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  return h;
+}
+
+function empCustomers() {
+  let h = empRentals().split('我处理过的租赁')[0];
+  h += '<div class="emp-list-title">👥 我服务过的客户（仅我门店 + 我接触过的）</div>';
+  h += '<table class="biz"><thead><tr><th>姓名</th><th>联系方式</th><th>上次租赁</th><th>状态</th></tr></thead><tbody>';
+  [
+    ['MARY SMITH','mary***@...','BUCKET BROTHERHOOD 今天','<span class="badge badge-g">常客</span>'],
+    ['JENNIFER DAVIS','jenni***@...','RUGRATS SHARE 昨天','<span class="badge badge-b">活跃</span>'],
+    ['PATRICIA JOHNSON','pat***@...','ROCKETEER 2天前','<span class="badge badge-g">常客</span>']
+  ].forEach(r => {
+    h += '<tr><td><b>' + r[0] + '</b></td><td><span class="masked-val">' + r[1] + '</span></td><td>' + r[2] + '</td><td>' + r[3] + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  h += '<div class="perm-bar warn">🔒 Employee 看到的是"我的客户"视图，不是 customer 全表。邮箱/电话均已脱敏。</div>';
+  return h;
+}
+
+function empTasks() {
+  let h = empRentals().split('我处理过的租赁')[0];
+  h += '<div class="emp-list-title">🔔 待办事项</div>';
+  h += '<div class="task-card"><div class="tc-left"><div class="tc-status s-overdue">⚠️</div><div><div class="tc-title">催还逾期租赁 #16025</div><div class="tc-sub">客户 LINDA WILLIAMS · 逾期 3 天 · 今日必须联系</div></div></div><button class="tc-action">立即处理</button></div>';
+  h += '<div class="task-card"><div class="tc-left"><div class="tc-status s-due">⏰</div><div><div class="tc-title">盘点周五到店的新影片</div><div class="tc-sub">后天 · 10:00 · 中关村店仓库</div></div></div><button class="tc-action">开始盘点</button></div>';
+  h += '<div class="task-card"><div class="tc-left"><div class="tc-status s-active">📝</div><div><div class="tc-title">填写本月业绩小结</div><div class="tc-sub">截止 12月20日 · 已完成 70%</div></div></div><button class="tc-action">继续填写</button></div>';
+  return h;
+}
+
+function empPerf() {
+  let h = empRentals().split('我处理过的租赁')[0];
+  h += '<div class="emp-quick-row">';
+  h += '<div class="emp-quick"><div class="eq-icon q1" style="background:#dcfce7">🎟️</div><div><div class="eq-label">本月完成租赁</div><div class="eq-sub" style="font-weight:700;color:#10b981">47 笔</div></div></div>';
+  h += '<div class="emp-quick"><div class="eq-icon q2" style="background:#fef3c7">💰</div><div><div class="eq-label">本月营收</div><div class="eq-sub" style="font-weight:700;color:#d97706">$188.53</div></div></div>';
+  h += '<div class="emp-quick"><div class="eq-icon q3" style="background:#dbeafe">⭐</div><div><div class="eq-label">部门排名</div><div class="eq-sub" style="font-weight:700;color:#2563eb">第 5 / 5 名</div></div></div>';
+  h += '</div>';
+  h += '<div style="text-align:center;padding:30px;color:#9ca3af;font-size:12px">📈 详细业绩趋势图（略）</div>';
+  return h;
+}
+
+function empSettings() {
+  return empRentals().split('我处理过的租赁')[0] + '<div style="text-align:center;padding:40px;color:#9ca3af">个人设置（密码修改、通知偏好等）</div>';
+}
+
+// ==================== INIT ====================
+document.querySelectorAll('.role-switcher button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.role-switcher button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    curRole = btn.dataset.r;
+    if (ROLE[curRole].scopeSelIdx !== undefined) ROLE[curRole].scopeSelIdx = 0;
+    curKey = ROLE[curRole].nav[0].items[0].key;
+    renderTop();
+    renderSide();
+    renderMain();
+  });
+});
+
+renderTop();
+renderSide();
+renderMain();
+</script>
+</body>
+</html>
