@@ -896,3 +896,40 @@
 .da-rank-sub { font-size: 11px; opacity: 0.75; }
 .da-import-errors { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: #ef4444; line-height: 1.7; }
 .da-import-errors li { word-break: break-all; }
+
+/* ===== 员工工作台（bizview 分支1） ===== */
+.wb-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--da-bg-surface);
+    border-radius: 14px;
+    padding: 18px 22px;
+    margin-bottom: 14px;
+    box-shadow: var(--da-shadow, 0 2px 8px rgba(0,0,0,0.06));
+}
+.wb-greet { font-size: 20px; font-weight: 700; }
+.wb-dept { font-size: 12px; color: var(--da-text-tertiary); margin-top: 4px; }
+.wb-hero-right { display: flex; gap: 8px; }
+.wb-perf-row { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 12px; }
+.wb-perf-item { font-size: 13px; color: var(--da-text-secondary); display: flex; gap: 6px; align-items: baseline; }
+.wb-perf-item b { font-size: 18px; color: var(--da-text-primary, #333); }
+.wb-progress { display: flex; align-items: center; gap: 10px; }
+.wb-progress-bar { flex: 1; height: 10px; background: #eef1f5; border-radius: 6px; overflow: hidden; }
+.wb-progress-fill { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #667eea, #764ba2); transition: width 0.3s ease; }
+.wb-progress-pct { font-size: 13px; font-weight: 700; color: #667eea; min-width: 42px; }
+.wb-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wb-table th { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--da-border); color: var(--da-text-tertiary); font-size: 11px; white-space: nowrap; }
+.wb-table td { padding: 8px 10px; border-bottom: 1px solid var(--da-border); }
+.wb-pager { display: flex; align-items: center; gap: 8px; margin-top: 12px; justify-content: flex-end; }
+.wb-search-box { display: flex; gap: 6px; width: 100%; }
+.wb-search-box .da-form-input { flex: 1; }
+.wb-pick-list { max-height: 180px; overflow-y: auto; border: 1px solid var(--da-border); border-radius: 8px; margin-top: 6px; }
+.wb-pick-item { padding: 8px 12px; cursor: pointer; font-size: 13px; border-bottom: 1px solid var(--da-border); }
+.wb-pick-item:last-child { border-bottom: none; }
+.wb-pick-item:hover { background: #f0f4ff; }
+.wb-pick-item.on { background: #e3ecff; font-weight: 600; color: #3b82f6; }
+.wb-selected { margin-top: 6px; font-size: 13px; color: #10b981; }
+.da-btn-sm { padding: 5px 10px; font-size: 12px; }
+.da-badge-info { background: #dbeafe; color: #2563eb; }
+.da-badge-gray { background: #f3f4f6; color: #6b7280; }

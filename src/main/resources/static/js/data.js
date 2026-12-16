@@ -111,6 +111,130 @@ createApp({
             finally { loading.value = false; }
         };
 
+        // ===== EMPLOYEE WORKBENCH（员工工作台） =====
+        const wb = ref(null);            // { username, nickname, deptName, quick, recentRentals, recentPayments }
+        const wbTasks = ref({ overdue: [], active: [], overdueTotal: 0, activeTotal: 0 });
+        const wbCustomers = ref({ customers: [], total: 0, page: 1 });
+        const wbPerf = ref(null);        // { monthRentals, monthRevenue, target, completion }
+        const wbLoading = ref(false);
+
+        const loadWorkbench = async () => {
+            wbLoading.value = true;
+            try {
+                const r = await DA.apiGet('/data/biz/employee/workbench');
+                if (r && r.code === 200) wb.value = r.data;
+            } catch (e) { console.error('workbench fail', e); }
+            finally { wbLoading.value = false; }
+        };
+        const loadWorkbenchTasks = async () => {
+            try {
+                const r = await DA.apiGet('/data/biz/employee/tasks');
+                if (r && r.code === 200) {
+                    wbTasks.value = {
+                        overdue: r.data.overdue || [],
+                        active: r.data.active || [],
+                        overdueTotal: Number(r.data.overdueTotal) || 0,
+                        activeTotal: Number(r.data.activeTotal) || 0,
+                    };
+                }
+            } catch (e) { console.error('tasks fail', e); }
+        };
+        const loadWorkbenchCustomers = async (page = 1) => {
+            try {
+                const r = await DA.apiGet('/data/biz/employee/customers', { page, size: 20 });
+                if (r && r.code === 200) {
+                    wbCustomers.value = { customers: r.data.customers || [], total: Number(r.data.total) || 0, page };
+                }
+            } catch (e) { console.error('customers fail', e); }
+        };
+        const loadWorkbenchPerf = async () => {
+            try {
+                const r = await DA.apiGet('/data/biz/employee/perf');
+                if (r && r.code === 200) wbPerf.value = r.data;
+            } catch (e) { console.error('perf fail', e); }
+        };
+        const refreshWorkbench = async () => {
+            await Promise.all([loadWorkbench(), loadWorkbenchTasks(), loadWorkbenchCustomers(wbCustomers.value.page || 1), loadWorkbenchPerf()]);
+        };
+
+        // 开单弹窗
+        const orderVisible = ref(false);
+        const orderCustomerKw = ref('');
+        const orderCustomerList = ref([]);
+        const orderSelCustomer = ref(null);
+        const orderFilmKw = ref('');
+        const orderFilmList = ref([]);
+        const orderSelFilm = ref(null);
+        const ordering = ref(false);
+
+        const searchOrderCustomers = async () => {
+            const kw = orderCustomerKw.value.trim();
+            if (!kw) { orderCustomerList.value = []; return; }
+            try {
+                const r = await DA.apiGet('/data/customer/rows', { page: 1, size: 8, keyword: kw });
+                if (r && r.code === 200) {
+                    orderCustomerList.value = (r.data.rows || []).map(x => ({
+                        customer_id: x.customer_id,
+                        name: [x.first_name, x.last_name].filter(Boolean).join(' '),
+                        city: x.city || '',
+                    }));
+                }
+            } catch (e) { console.error('customer search fail', e); }
+        };
+        const searchOrderFilms = async () => {
+            const kw = orderFilmKw.value.trim();
+            if (!kw) { orderFilmList.value = []; return; }
+            try {
+                const r = await DA.apiGet('/data/biz/employee/films', { keyword: kw });
+                if (r && r.code === 200) orderFilmList.value = r.data || [];
+            } catch (e) { console.error('film search fail', e); }
+        };
+        const openOrder = () => {
+            orderVisible.value = true;
+            orderCustomerKw.value = '';
+            orderCustomerList.value = [];
+            orderSelCustomer.value = null;
+            orderFilmKw.value = '';
+            orderFilmList.value = [];
+            orderSelFilm.value = null;
+        };
+        const submitOrder = async () => {
+            if (!orderSelCustomer.value || !orderSelFilm.value) {
+                DA.toast('请先选择客户和影片', 'error');
+                return;
+            }
+            ordering.value = true;
+            try {
+                const r = await DA.apiPost('/data/biz/employee/orders', {
+                    customer_id: Number(orderSelCustomer.value.customer_id),
+                    film_id: Number(orderSelFilm.value.film_id),
+                });
+                if (r && r.code === 200) {
+                    const d = r.data;
+                    DA.toast(`开单成功：${d.customer_name} 租《${d.film_title}》 $${d.amount}`, 'success');
+                    orderVisible.value = false;
+                    await refreshWorkbench();
+                } else {
+                    DA.toast((r && r.msg) || '开单失败', 'error');
+                }
+            } catch (e) { DA.toast(e.message || '开单失败', 'error'); }
+            finally { ordering.value = false; }
+        };
+        const markReturn = async (rentalId) => {
+            showConfirm('确认登记归还该租赁单吗？归还时间将记为当前时间。', async () => {
+                try {
+                    const r = await DA.apiPut(`/data/biz/employee/orders/${rentalId}/return`, {});
+                    if (r && r.code === 200) {
+                        DA.toast('归还登记成功', 'success');
+                        await refreshWorkbench();
+                    } else {
+                        DA.toast((r && r.msg) || '归还失败', 'error');
+                    }
+                } catch (e) { DA.toast(e.message || '归还失败', 'error'); }
+            });
+        };
+        const tagClass = (tag) => ({ '常客': 'da-badge-on', '活跃': 'da-badge-info', '待唤醒': 'da-badge-off', '普通': 'da-badge-gray' }[tag] || '');
+
         // ===== MANAGE =====
         const tables = ref([]);
         const selectedTable = ref('');
@@ -412,6 +536,7 @@ createApp({
             if (isAdmin.value) loadScopeRefs();
             await loadOverview();
             await loadTables();
+            if (isEmployee.value) await refreshWorkbench();
         });
 
         return {
@@ -426,7 +551,12 @@ createApp({
             loadManage, selectTable, loadSchema, loadRows, goPage, maskVal,
             showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv, exportExcel, importExcel, formatDateForInput,
             confirmVisible, confirmMsg, confirmOk, confirmCancel,
-            scopeRefs, importResult
+            scopeRefs, importResult,
+            wb, wbTasks, wbCustomers, wbPerf, wbLoading,
+            refreshWorkbench, loadWorkbenchCustomers, tagClass,
+            orderVisible, orderCustomerKw, orderCustomerList, orderSelCustomer,
+            orderFilmKw, orderFilmList, orderSelFilm, ordering,
+            searchOrderCustomers, searchOrderFilms, openOrder, submitOrder, markReturn
         };
     }
 }).mount('#da-data-app');
