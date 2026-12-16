@@ -3,12 +3,15 @@
 # 这是 data-agent 探查表结构和业务术语的唯一权威来源——程序启动时加载到内存，
 # listTables / describeTables / lookupGlossary 工具直接读内存，不再查 information_schema。
 #
-# 数据权限改造后的形态：
-# - sakila 业务表（actor / film / rental / payment 等）保留，但 staff / store 已下线
-# - rental / payment 的 staff_id 改名为 user_id（指向 sys_user.id），并新增 dept_id（业绩归属部门）
+# 当前数据形态（2026-12 演示集）：
+# - 业务表为紧凑中文演示集：40 部影片（2025-2026 发行）/ 30 演员 / 10 中文分类 /
+#   80 客户（name + phone 11 位手机号）/ 120 拷贝 / 1,172 租赁+支付（1:1）
+# - 数据时间窗口 2026-10-01 ~ 2026-12-16；租赁期限固定 7 天
+# - rental / payment 的 staff_id 已改名为 user_id（指向 sys_user.id），并新增 dept_id（业绩归属部门）
+# - rental / payment 带 cancelled 作废标记（1=已作废）；统计口径一律排除 cancelled=1
 # - customer / inventory 的 store_id 列已删除
+# - 角色仅 3 个：admin / manager / employee（挂在部门层级上区分管辖范围）
 # - 新增 sys_user / sys_dept / sys_role / sys_user_role / sys_user_dept / user_profile
-# - 删除全部 sakila 自带视图（actor_info / customer_list / film_list / nicer_but_slower_film_list / staff_list / sales_by_store / sales_by_film_category）
 #
 # 字段含义：
 #   description  —— 表的中文业务说明（业务人员视角）
@@ -28,8 +31,7 @@ tables:
     description: 演员（影视演员主数据）
     columns:
       actor_id:    {type: smallint unsigned, comment: 演员主键ID, key: PRI, nullable: false}
-      first_name:  {type: varchar(45),       comment: 演员名, nullable: false}
-      last_name:   {type: varchar(45),       comment: 演员姓, nullable: false}
+      name:        {type: varchar(45),       comment: 演员中文姓名（单字段）, nullable: false}
       last_update: {type: timestamp,         comment: 本行最后更新时间}
 
   category:
@@ -91,7 +93,7 @@ tables:
       - {column: address_id, refTable: address, refColumn: address_id}
 
   film:
-    description: 影片（租赁商品主数据，sakila 默认约 1000 部影片）
+    description: 影片（租赁商品主数据；演示集为 40 部中文新片，2025-2026 发行）
     columns:
       film_id:              {type: smallint unsigned, comment: 影片主键ID, key: PRI, nullable: false}
       title:                {type: varchar(128),      comment: 影片标题, nullable: false}
@@ -122,13 +124,14 @@ tables:
   # ────────────── 交易事实表 ──────────────
 
   rental:
-    description: 租赁记录（每次客户租走一个拷贝就是一条记录；归还时填 return_date）
+    description: 租赁记录（每次客户租走一个拷贝就是一条记录；归还时填 return_date；cancelled=1 表示已作废）
     columns:
       rental_id:    {type: int,                comment: 租赁主键ID, key: PRI, nullable: false}
       rental_date:  {type: datetime,           comment: 客户租走的时间, nullable: false}
       inventory_id: {type: mediumint unsigned, comment: 被租的库存拷贝ID, nullable: false}
       customer_id:  {type: smallint unsigned,  comment: 租赁的客户ID, nullable: false}
       return_date:  {type: datetime,           comment: 实际归还时间（NULL 表示尚未归还）}
+      cancelled:    {type: tinyint,            comment: 作废标记（1=已作废，统计口径排除）, nullable: false}
       user_id:      {type: bigint,             comment: 处理本次租赁的员工ID（指向 sys_user.id）, nullable: false}
       dept_id:      {type: bigint,             comment: 业绩归属部门（数据权限改写用；写入时从经手业务员的部门快照过来）, nullable: false}
       last_update:  {type: timestamp,          comment: 本行最后更新时间}
@@ -137,7 +140,7 @@ tables:
       - {column: customer_id,  refTable: customer,  refColumn: customer_id}
 
   payment:
-    description: 付款记录（客户为单次租赁支付的金额；一笔 rental 可能对应多笔 payment，如分期付款）
+    description: 付款记录（客户为单次租赁支付的金额；演示集中与 rental 一一对应，cancelled=1 表示已作废）
     columns:
       payment_id:   {type: smallint unsigned, comment: 付款主键ID, key: PRI, nullable: false}
       customer_id:  {type: smallint unsigned, comment: 付款的客户ID, nullable: false}
@@ -146,6 +149,7 @@ tables:
       rental_id:    {type: int,               comment: 对应的租赁ID（NULL 表示未关联到具体rental）}
       amount:       {type: "decimal(5,2)",    comment: 付款金额（美元含税）；金额类指标，可SUM求和或AVG求均, nullable: false}
       payment_date: {type: datetime,          comment: 付款时间；按月或周或日统计收入的关键时间字段, nullable: false}
+      cancelled:    {type: tinyint,           comment: 作废标记（1=已作废，统计口径排除）, nullable: false}
       last_update:  {type: timestamp,         comment: 本行最后更新时间}
     foreignKeys:
       - {column: rental_id,   refTable: rental,   refColumn: rental_id}
@@ -211,7 +215,7 @@ tables:
     description: 角色表（RBAC + 数据范围；data_scope 决定该角色的用户能看多大范围的数据）
     columns:
       id:         {type: bigint,      comment: 主键ID, key: PRI, nullable: false}
-      code:       {type: varchar(64), comment: 角色代码（如 admin/analyst）, key: UNI, nullable: false}
+      code:       {type: varchar(64), comment: 角色代码（如 admin/manager/employee）, key: UNI, nullable: false}
       name:       {type: varchar(64), comment: 角色名称（如 系统管理员）, nullable: false}
       data_scope: {type: varchar(32), comment: "数据范围：ALL（全部）/ DEPT_AND_SUB（本部门+子部门）/ DEPT（仅本部门）/ SELF（仅自己）", nullable: false}
       sort:       {type: int,         comment: 显示顺序, nullable: false}
@@ -264,17 +268,17 @@ glossary:
 
   - term: 时间锚点
     description: >-
-      元规则。sakila 是冻结的历史样本库，rental/payment 数据范围约 2005-05-25 ~ 2005-09-01。
+      元规则。当前库是 2026 年演示集，rental/payment 数据范围约 2026-10-01 ~ 2026-12-16。
       所有相对时间（"最近 / 近 N 个月 / 本月 / 上月 / 今年"）必须基于
       (SELECT MAX(rental_date) FROM rental) 作为"数据当前时间"来算，
-      严禁使用 NOW() 或 CURDATE()——否则永远查不到数据。
+      严禁使用 NOW() 或 CURDATE()——NOW() 可能晚于数据最新时间导致窗口空查。
     sqlFragment: |-
-      -- 错：使用 NOW()，sakila 数据是 2005 年的
+      -- 错：NOW() 可能比数据最新时间还晚
       WHERE rental_date >= DATE_SUB(NOW(), INTERVAL 3 MONTH)
 
       -- 对：基于数据本身的最大时间作为"现在"
       WHERE rental_date >= DATE_SUB((SELECT MAX(rental_date) FROM rental), INTERVAL 3 MONTH)
-    synonyms: [时间基准, 数据时间, 当前时间, sakila时间, 时间范围]
+    synonyms: [时间基准, 数据时间, 当前时间, 时间范围]
 
   # ────────────── 相对时间术语 ──────────────
 
@@ -294,7 +298,7 @@ glossary:
     synonyms: [近半年, 最近半年, 过去半年, 近六个月]
 
   - term: 近1年
-    description: 数据最大时间往前推 1 年的时间窗口。sakila 总数据跨度不到 1 年，本口径实际覆盖大部分数据。
+    description: 数据最大时间往前推 1 年的时间窗口。演示集数据跨度约 2.5 个月（2026-10 ~ 2026-12），本口径实际覆盖全部数据。
     sqlFragment: rental_date >= DATE_SUB((SELECT MAX(rental_date) FROM rental), INTERVAL 1 YEAR)
     synonyms: [近一年, 最近1年, 最近一年, 过去一年]
 
@@ -309,9 +313,9 @@ glossary:
     synonyms: [上个月, 前一个月]
 
   - term: 今年
-    description: 数据最大时间所在的年份（sakila 是 2005 年）。
+    description: 数据最大时间所在的年份（演示集是 2026 年）。
     sqlFragment: "YEAR(rental_date) = YEAR((SELECT MAX(rental_date) FROM rental))"
-    synonyms: [本年, 当前年, 这一年]
+    synonyms: [本年, 当前年, 这一年, 2026年, 2026]
 
   # ────────────── 业务指标术语 ──────────────
 
@@ -321,11 +325,12 @@ glossary:
     synonyms: [active customer, 有效客户, 活跃用户]
 
   - term: 热门影片
-    description: 在指定时间窗口内租赁次数最多的影片，按 rental 记录数降序，默认 Top10。
+    description: 在指定时间窗口内租赁次数最多的影片，按 rental 记录数降序（排除作废单），默认 Top10。
     sqlFragment: |-
       film_id IN (
         SELECT i.film_id FROM rental r
         JOIN inventory i ON r.inventory_id = i.inventory_id
+        WHERE r.cancelled = 0
         GROUP BY i.film_id
         ORDER BY COUNT(*) DESC
         LIMIT 10
@@ -333,33 +338,35 @@ glossary:
     synonyms: [hot film, 热门电影, 高人气影片, 畅销影片]
 
   - term: 高消费客户
-    description: 累计 payment.amount 总额排名靠前的客户。简化口径：付款总额 >= 所有客户付款总额中位数的 2 倍。
+    description: 累计 payment.amount 总额排名靠前的客户（排除作废单）。简化口径：付款总额 >= 所有客户付款总额中位数的 2 倍。
     sqlFragment: |-
       customer_id IN (
         SELECT customer_id FROM payment
+        WHERE cancelled = 0
         GROUP BY customer_id
         HAVING SUM(amount) >= 2 * (
           SELECT AVG(t.total) FROM (
-            SELECT SUM(amount) AS total FROM payment GROUP BY customer_id
+            SELECT SUM(amount) AS total FROM payment WHERE cancelled = 0 GROUP BY customer_id
           ) t
         )
       )
     synonyms: [VIP客户, 大额客户, 高净值客户, 高价值客户]
 
   - term: 租金
-    description: 客户为单次租赁支付的金额，存在 payment.amount（DECIMAL(5,2) 含税）。一笔 rental 可能对应多笔 payment（分期付款）。
+    description: 客户为单次租赁支付的金额，存在 payment.amount（DECIMAL(5,2) 含税）。演示集中一笔 rental 对应一笔 payment（1:1）。
     sqlFragment: amount
     synonyms: [租赁费, 付款金额, 费用, 付款]
 
   - term: 库存可用
-    description: 某影片当前可被租赁的拷贝数 = inventory 总拷贝数 - 当前未归还（return_date IS NULL）的拷贝数。
+    description: 某影片当前可被租赁的拷贝数 = inventory 总拷贝数 - 当前未归还（return_date IS NULL 且未作废）的拷贝数。
     sqlFragment: |-
       (SELECT COUNT(*) FROM inventory i WHERE i.film_id = f.film_id)
       -
       (SELECT COUNT(*) FROM rental r
        JOIN inventory i2 ON r.inventory_id = i2.inventory_id
        WHERE i2.film_id = f.film_id
-       AND r.return_date IS NULL)
+       AND r.return_date IS NULL
+       AND r.cancelled = 0)
     synonyms: [available stock, 可租拷贝, 现货]
 
   # ────────────── 计算指标术语（含 calculate 公式）──────────────
@@ -373,11 +380,13 @@ glossary:
     sqlFragment: |-
       -- 1. 本期
       SELECT SUM(amount) AS curr FROM payment
-      WHERE DATE_FORMAT(payment_date,'%Y-%m') = DATE_FORMAT((SELECT MAX(payment_date) FROM payment),'%Y-%m');
+      WHERE cancelled = 0
+        AND DATE_FORMAT(payment_date,'%Y-%m') = DATE_FORMAT((SELECT MAX(payment_date) FROM payment),'%Y-%m');
 
       -- 2. 上期
       SELECT SUM(amount) AS prev FROM payment
-      WHERE DATE_FORMAT(payment_date,'%Y-%m') = DATE_FORMAT(DATE_SUB((SELECT MAX(payment_date) FROM payment),INTERVAL 1 MONTH),'%Y-%m');
+      WHERE cancelled = 0
+        AND DATE_FORMAT(payment_date,'%Y-%m') = DATE_FORMAT(DATE_SUB((SELECT MAX(payment_date) FROM payment),INTERVAL 1 MONTH),'%Y-%m');
 
       -- 3. calculate 公式（variables 填上面两条 SQL 的结果）
       expression: "(curr - prev) / prev * 100"
@@ -391,7 +400,8 @@ glossary:
       -- 1. 总收入 + 去重客户数（一条 SQL 同时取两个标量）
       SELECT SUM(amount) AS revenue, COUNT(DISTINCT customer_id) AS customers
       FROM payment
-      WHERE payment_date >= DATE_SUB((SELECT MAX(payment_date) FROM payment),INTERVAL 1 MONTH);
+      WHERE cancelled = 0
+        AND payment_date >= DATE_SUB((SELECT MAX(payment_date) FROM payment),INTERVAL 1 MONTH);
 
       -- 2. calculate 公式
       expression: "revenue / customers"
@@ -404,10 +414,10 @@ glossary:
       通常是 TOP N 排名场景，每个对象都要单独算一次贡献率。
     sqlFragment: |-
       -- 1. 某客户总收入
-      SELECT SUM(amount) AS part FROM payment WHERE customer_id = <id>;
+      SELECT SUM(amount) AS part FROM payment WHERE customer_id = <id> AND cancelled = 0;
 
       -- 2. 全表总收入
-      SELECT SUM(amount) AS total FROM payment;
+      SELECT SUM(amount) AS total FROM payment WHERE cancelled = 0;
 
       -- 3. calculate 公式
       expression: "part / total * 100"
@@ -422,11 +432,12 @@ glossary:
       -- 1. 复购客户数（租赁次数 ≥ 2）
       SELECT COUNT(*) AS repeat_customers FROM (
         SELECT customer_id FROM rental
+        WHERE cancelled = 0
         GROUP BY customer_id HAVING COUNT(*) >= 2
       ) t;
 
       -- 2. 总客户数（至少租过 1 次）
-      SELECT COUNT(DISTINCT customer_id) AS total FROM rental;
+      SELECT COUNT(DISTINCT customer_id) AS total FROM rental WHERE cancelled = 0;
 
       -- 3. calculate 公式
       expression: "repeat_customers / total * 100"
@@ -446,7 +457,8 @@ glossary:
       SELECT u.username, u.nickname, SUM(p.amount) AS total
       FROM payment p
       JOIN sys_user u ON p.user_id = u.id
-      WHERE p.payment_date >= DATE_SUB((SELECT MAX(payment_date) FROM payment),INTERVAL 1 MONTH)
+      WHERE p.cancelled = 0
+        AND p.payment_date >= DATE_SUB((SELECT MAX(payment_date) FROM payment),INTERVAL 1 MONTH)
       GROUP BY u.id, u.username, u.nickname
       ORDER BY total DESC;
     synonyms: [员工业绩, 收款业绩, sales performance, 用户销售额, 业绩]
@@ -460,20 +472,22 @@ glossary:
       FROM payment p
       JOIN sys_user_dept ud ON p.user_id = ud.user_id
       JOIN sys_dept d ON ud.dept_id = d.id
+      WHERE p.cancelled = 0
       GROUP BY d.id, d.name
       ORDER BY total DESC;
     synonyms: [门店收入, 门店业绩, 门店销售, 各部门收入, dept revenue]
 
   - term: 逾期未还
     description: >-
-      超过指定天数仍未归还（return_date IS NULL）的租赁记录。
-      rental 表的 return_date 为 NULL 即视为未归还；可加 rental_date < cutoff 判定"逾期"。
+      超过固定租赁期限（7 天）仍未归还（return_date IS NULL）的租赁记录。
+      rental 表的 return_date 为 NULL 且 cancelled=0 即视为未归还；超期 = rental_date 距今超过 7 天。
     sqlFragment: |-
       SELECT customer_id, rental_id, rental_date
       FROM rental
       WHERE return_date IS NULL
-        AND rental_date < DATE_SUB((SELECT MAX(rental_date) FROM rental),INTERVAL 14 DAY);
-    synonyms: [未归还, 逾期订单, overdue, 未还影片]
+        AND cancelled = 0
+        AND rental_date < DATE_SUB((SELECT MAX(rental_date) FROM rental), INTERVAL 7 DAY);
+    synonyms: [未归还, 逾期订单, overdue, 未还影片, 超期]
 
   - term: 客户生命周期价值
     description: >-
@@ -486,6 +500,7 @@ glossary:
              MAX(payment_date) AS last_pay,
              TIMESTAMPDIFF(MONTH, MIN(payment_date), MAX(payment_date)) AS lifespan_months
       FROM payment
+      WHERE cancelled = 0
       GROUP BY customer_id
       ORDER BY ltv DESC;
     synonyms: [LTV, 客户总价值, 客户终身价值, customer lifetime value]
