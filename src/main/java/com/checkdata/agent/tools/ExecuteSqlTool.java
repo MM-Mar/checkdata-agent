@@ -9,6 +9,7 @@ import com.checkdata.agent.service.SensitiveFilter;
 import com.checkdata.agent.service.SqlSafetyGuard;
 import com.checkdata.agent.common.datascope.DataScopeContext;
 import com.checkdata.agent.common.datascope.DataScopeResolver;
+import com.checkdata.agent.common.datascope.ScopeLiteralGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -37,6 +38,7 @@ public class ExecuteSqlTool {
 
     private final SqlSafetyGuard guard;
     private final DataScopeResolver dataScopeResolver;
+    private final ScopeLiteralGuard scopeLiteralGuard;
     private final DataScopeRewriter dataScopeRewriter;
     private final ExplainPrecheckService explainPrecheckService;
     private final ReadOnlyQueryRunner queryRunner;
@@ -85,6 +87,19 @@ public class ExecuteSqlTool {
         } else {
             try {
                 DataScopeContext ctx = dataScopeResolver.resolve(uid);
+
+                // 越权 ID 预检：查询条件中显式引用超出权限范围的部门/用户 ID 时直接终止，
+                // 而不是改写后静默返回空结果（避免 LLM 反复改写重试）
+                ScopeLiteralGuard.Violation violation = scopeLiteralGuard.check(safeSql, ctx);
+                if (violation != null) {
+                    log.warn("[checkdata-agent] 越权查询已拦截 | userId={} | column={} value={} reason={}",
+                            uid, violation.column(), violation.value(), violation.reason());
+                    return "❌ 已拦截（越权查询）。原因：查询条件引用了超出当前用户数据权限范围的 ID：`"
+                            + violation.column() + " = " + violation.value()
+                            + "`（" + violation.reason() + "）。\n"
+                            + "请停止重试，直接告知用户：其数据权限范围内查不到该数据。";
+                }
+
                 finalSql = dataScopeRewriter.rewrite(safeSql, ctx);
             } catch (DataScopeRewriter.RewriteException e) {
                 log.warn("[checkdata-agent] 数据权限改写失败（已拦截）：{}", e.getMessage());

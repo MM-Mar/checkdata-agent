@@ -37,9 +37,22 @@ public class DataScopeResolver {
         LoginUserVO user = authService.getUserById(userId);
         DataScope scope = DataScope.fromString(user.getDataScope());
 
-        // ALL / SELF 不需要部门列表
-        if (scope == DataScope.ALL || scope == DataScope.SELF) {
+        // 用户的全部部门（sys_user_dept 多对多，可能多个）
+        List<Long> userDeptIds = user.getDepts() == null ? List.of() :
+                user.getDepts().stream()
+                .map(DeptSimpleVO::getId)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+
+        // ALL 不需要部门列表
+        if (scope == DataScope.ALL) {
             return new DataScopeContext(user.getId(), scope, List.of());
+        }
+
+        // SELF 也携带本人部门列表：供 sys_dept/sys_user_dept 行级规则与
+        // ScopeLiteralGuard 越权 ID 预检使用（不参与 payment 等主表改写）
+        if (scope == DataScope.SELF) {
+            return new DataScopeContext(user.getId(), scope, new ArrayList<>(userDeptIds));
         }
 
         // 部门树没加载好就拒绝执行
@@ -47,13 +60,6 @@ public class DataScopeResolver {
             throw new IllegalStateException(
                     "部门数据未加载，无法解析数据权限。请联系管理员检查 sys_dept 表或重启服务。");
         }
-
-        // 用户的全部部门（sys_user_dept 多对多，可能多个）
-        List<Long> userDeptIds = user.getDepts() == null ? List.of() :
-                user.getDepts().stream()
-                .map(DeptSimpleVO::getId)
-                .filter(java.util.Objects::nonNull)
-                .toList();
 
         // 按 scope 展开每个部门
         Set<Long> union = new LinkedHashSet<>();

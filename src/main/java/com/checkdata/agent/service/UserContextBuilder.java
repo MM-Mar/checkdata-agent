@@ -71,6 +71,8 @@ public class UserContextBuilder {
         sb.append("- 数据权限过滤：").append(dataAgent.dataPermission().enabled() ? "已开启" : "未开启").append("\n");
         if (dataAgent.dataPermission().enabled()) {
             sb.append("  - 查询会按当前用户角色自动注入 WHERE（dept_id / user_id），无需手写。\n");
+            sb.append("  - 若查询被「已拦截（越权查询）」拒绝，或连续 3 次返回空结果，请停止改写重试，")
+                    .append("直接告知用户：其数据权限范围内查不到该数据。\n");
         } else {
             sb.append("  - 查询不做权限过滤，所有数据可见。\n");
         }
