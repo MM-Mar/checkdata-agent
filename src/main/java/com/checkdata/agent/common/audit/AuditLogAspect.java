@@ -11,6 +11,8 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -25,6 +27,9 @@ import java.time.LocalDateTime;
 public class AuditLogAspect {
 
     private final SysAuditLogMapper auditMapper;
+
+    @Qualifier("jdbcTemplate")
+    private final JdbcTemplate jdbcTemplate;
 
     @Around("@annotation(auditLog)")
     public Object around(ProceedingJoinPoint pjp, AuditLog auditLog) throws Throwable {
@@ -43,6 +48,14 @@ public class AuditLogAspect {
                 }
             }
         } catch (Exception ignored) {
+        }
+        // 会话里没有 username 时按 operatorId 查 sys_user，避免审计记成 anonymous
+        if (operatorUsername == null && operatorId != null && operatorId > 0) {
+            try {
+                operatorUsername = jdbcTemplate.queryForObject(
+                        "SELECT username FROM sys_user WHERE id = ?", String.class, operatorId);
+            } catch (Exception ignored) {
+            }
         }
 
         ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();

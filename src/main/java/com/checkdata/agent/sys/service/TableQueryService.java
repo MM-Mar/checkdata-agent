@@ -167,19 +167,19 @@ public class TableQueryService {
      * 关键字搜索的 enrich 子查询条件：key=主表列名（必须真实存在），value=子查询 SQL（含 1 个 ? 占位）。
      * payment/rental 原始列无字符串类型，靠这里让"客户姓名/影片名"可搜索。
      */
-    private static final Map<String, Map<String, String>> ENRICH_KEYWORD_CONDITIONS = Map.of(
-            Map.entry("payment", Map.of(
-                    "customer_id", "SELECT customer_id FROM customer WHERE CONCAT(first_name, ' ', last_name) LIKE ?",
-                    "rental_id", "SELECT r.rental_id FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id WHERE f.title LIKE ?")),
-            Map.entry("rental", Map.of(
-                    "customer_id", "SELECT customer_id FROM customer WHERE CONCAT(first_name, ' ', last_name) LIKE ?",
-                    "inventory_id", "SELECT i.inventory_id FROM inventory i JOIN film f ON i.film_id = f.film_id WHERE f.title LIKE ?")),
-            Map.entry("customer", Map.of(
-                    "address_id", "SELECT a.address_id FROM address a JOIN city c ON a.city_id = c.city_id WHERE c.city LIKE ?")),
-            Map.entry("address", Map.of(
-                    "city_id", "SELECT city_id FROM city WHERE city LIKE ?")),
-            Map.entry("inventory", Map.of(
-                    "film_id", "SELECT film_id FROM film WHERE title LIKE ?"))
+    private static final Map<String, Map<String, String>> ENRICH_KEYWORD_CONDITIONS = Map.ofEntries(
+            Map.entry("payment", Map.ofEntries(
+                    Map.entry("customer_id", "SELECT customer_id FROM customer WHERE CONCAT(first_name, ' ', last_name) LIKE ?"),
+                    Map.entry("rental_id", "SELECT r.rental_id FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id WHERE f.title LIKE ?"))),
+            Map.entry("rental", Map.ofEntries(
+                    Map.entry("customer_id", "SELECT customer_id FROM customer WHERE CONCAT(first_name, ' ', last_name) LIKE ?"),
+                    Map.entry("inventory_id", "SELECT i.inventory_id FROM inventory i JOIN film f ON i.film_id = f.film_id WHERE f.title LIKE ?"))),
+            Map.entry("customer", Map.ofEntries(
+                    Map.entry("address_id", "SELECT a.address_id FROM address a JOIN city c ON a.city_id = c.city_id WHERE c.city LIKE ?"))),
+            Map.entry("address", Map.ofEntries(
+                    Map.entry("city_id", "SELECT city_id FROM city WHERE city LIKE ?"))),
+            Map.entry("inventory", Map.ofEntries(
+                    Map.entry("film_id", "SELECT film_id FROM film WHERE title LIKE ?")))
     );
 
     private final JdbcTemplate jdbc;
@@ -406,7 +406,6 @@ public class TableQueryService {
             // 空属预期，customer 不受限可正常命中）。
             Map<String, String> enrichConds = ENRICH_KEYWORD_CONDITIONS.get(table);
             if (enrichConds != null) {
-                Set<String> colNames = cols.stream().map(ColumnInfo::getName).collect(java.util.stream.Collectors.toSet());
                 for (Map.Entry<String, String> e : enrichConds.entrySet()) {
                     if (colNames.contains(e.getKey())) {
                         conds.add(e.getKey() + " IN (" + e.getValue() + ")");
@@ -1050,8 +1049,8 @@ public class TableQueryService {
         Set<Long> validDepts = new HashSet<>();
         Set<Long> validUsers = new HashSet<>();
         if ("payment".equals(table) || "rental".equals(table)) {
-            jdbc.query("SELECT id FROM sys_dept", rs -> validDepts.add(rs.getLong(1)));
-            jdbc.query("SELECT id FROM sys_user", rs -> validUsers.add(rs.getLong(1)));
+            jdbc.query("SELECT id FROM sys_dept", rs -> { validDepts.add(rs.getLong(1)); });
+            jdbc.query("SELECT id FROM sys_user", rs -> { validUsers.add(rs.getLong(1)); });
         }
 
         int imported = 0;
@@ -1423,8 +1422,8 @@ public class TableQueryService {
             Set<Long> validDepts = new HashSet<>();
             Set<Long> validUsers = new HashSet<>();
             if ("payment".equals(table) || "rental".equals(table)) {
-                jdbc.query("SELECT id FROM sys_dept", rs -> validDepts.add(rs.getLong(1)));
-                jdbc.query("SELECT id FROM sys_user", rs -> validUsers.add(rs.getLong(1)));
+                jdbc.query("SELECT id FROM sys_dept", rs -> { validDepts.add(rs.getLong(1)); });
+                jdbc.query("SELECT id FROM sys_user", rs -> { validUsers.add(rs.getLong(1)); });
             }
 
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {

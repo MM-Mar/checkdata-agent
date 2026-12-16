@@ -37,7 +37,7 @@ DVD 租赁业务（sakila）：影片 → 库存 → 租赁 → 支付。数据�
 
 ### 2.3 组织与权限（真实）
 
-- 部门：32 个，3 层（集团 100 → 大区/总部 → 分公司/中心 → 部门）；用户 18 人；角色 5 个（admin/manager/analyst/employee/market_staff）。
+- 部门：31 个，3 层（集团 100 → 大区/总部 → 分公司/中心 → 部门）；用户 18 人；角色 5 个（admin/manager/analyst/employee/market_staff）。
 - `sys_data_table_permission`：admin 15 表可查+可导；analyst/employee/manager 各 15 表可查、不可导；**market_staff 0 行（空权限）**。
 
 ### 2.4 业务数据分布（真实）
@@ -110,7 +110,7 @@ payment/rental 各 16,044 行，全部落在 4 个销售部：
 | 项 | 内容 |
 |----|------|
 | 问题 | store 在白名单/标签/权限规则/权限表里，但数据库无此表 → 侧边栏"门店 0 条 0 列"，点击查询报错。 |
-| 改什么 | 1) `TableQueryService.ALLOWED_TABLES` 移除 store；`TABLE_LABELS` 移除 store。<br>2) `BusinessMasterDataPermissionRule.TABLES` 移除 store。<br>3) 执行 SQL：`DELETE FROM sys_data_table_permission WHERE table_name='store';`<br>4) 门店维度由 sys_dept 表达（32 部门树已覆盖大区/分公司/销售部），在 data.html 侧边栏顶部加注释说明。 |
+| 改什么 | 1) `TableQueryService.ALLOWED_TABLES` 移除 store；`TABLE_LABELS` 移除 store。<br>2) `BusinessMasterDataPermissionRule.TABLES` 移除 store。<br>3) 执行 SQL：`DELETE FROM sys_data_table_permission WHERE table_name='store';`<br>4) 门店维度由 sys_dept 表达（31 部门树已覆盖大区/分公司/销售部），在 data.html 侧边栏顶部加注释说明。 |
 | 交付标准 | 侧边栏无"门店"；admin 显示 14 张表且全部可正常打开。 |
 
 ### D3 · staff 死配置清理
