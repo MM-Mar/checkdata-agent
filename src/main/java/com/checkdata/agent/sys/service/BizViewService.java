@@ -81,11 +81,6 @@ public class BizViewService {
         return depts.get(0);
     }
 
-    private String fullName(Map<String, Object> row, String fn, String ln) {
-        Object f = row.get(fn), l = row.get(ln);
-        return (f == null ? "" : f.toString()) + (l == null ? "" : " " + l.toString().trim());
-    }
-
     private LocalDateTime toLdt(Object v) {
         if (v == null) return null;
         if (v instanceof LocalDateTime ldt) return ldt;
@@ -99,14 +94,6 @@ public class BizViewService {
             }
         }
         return null;
-    }
-
-    private String maskEmail(Object v) {
-        if (v == null) return "";
-        String s = v.toString();
-        int at = s.indexOf('@');
-        if (at > 0) return s.charAt(0) + "***" + s.substring(at);
-        return s.isEmpty() ? "" : s.charAt(0) + "***";
     }
 
     /** C2: 客户标签公共规则（常客/活跃/待唤醒/普通） */
@@ -268,7 +255,7 @@ public class BizViewService {
         }
 
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT t.customer_id, c.name, c.email, " +
+                "SELECT t.customer_id, c.name, c.phone, " +
                         "t.total, t.last_date, t.recent90 " +
                         "FROM (SELECT customer_id, COUNT(*) AS total, MAX(rental_date) AS last_date, " +
                         "      SUM(rental_date >= DATE_SUB(NOW(), INTERVAL 90 DAY)) AS recent90 " +
@@ -281,7 +268,7 @@ public class BizViewService {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("customer_id", row.get("customer_id"));
             item.put("name", row.get("name"));
-            item.put("email", maskEmail(row.get("email")));
+            item.put("phone", row.get("phone"));
             item.put("total_rentals", row.get("total"));
             item.put("last_date", row.get("last_date") == null ? "" : row.get("last_date").toString().substring(0, 10));
             long totalR = ((Number) row.get("total")).longValue();
@@ -644,7 +631,7 @@ public class BizViewService {
         return r;
     }
 
-    /** M4: 部门客户（scope 内客户按租赁次数排序，邮箱脱敏，金额不展示） */
+    /** M4: 部门客户（scope 内客户按租赁次数排序，电话完整展示（催还/售后联系刚需），金额不展示） */
     public Map<String, Object> managerCustomers(Long deptId, int page, int size) {
         requireManagerOrAdmin();
         Long scopeRoot = resolveManagerScope(deptId);
@@ -656,7 +643,7 @@ public class BizViewService {
         long total = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM (SELECT customer_id FROM rental WHERE dept_id IN (" + in + ") GROUP BY customer_id) t", Long.class);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT t.customer_id, c.name, c.email, t.total, t.last_date, t.recent90 " +
+                "SELECT t.customer_id, c.name, c.phone, t.total, t.last_date, t.recent90 " +
                         "FROM (SELECT customer_id, COUNT(*) AS total, MAX(rental_date) AS last_date, " +
                         "      SUM(rental_date >= DATE_SUB(NOW(), INTERVAL 90 DAY)) AS recent90 " +
                         "      FROM rental WHERE dept_id IN (" + in + ") GROUP BY customer_id) t " +
@@ -667,7 +654,7 @@ public class BizViewService {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("customer_id", row.get("customer_id"));
             item.put("name", row.get("name"));
-            item.put("email", maskEmail(row.get("email")));
+            item.put("phone", row.get("phone"));
             item.put("total_rentals", row.get("total"));
             item.put("last_date", row.get("last_date") == null ? "" : row.get("last_date").toString().substring(0, 10));
             item.put("tag", customerTag(((Number) row.get("total")).longValue(),

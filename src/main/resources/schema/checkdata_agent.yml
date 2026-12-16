@@ -81,9 +81,8 @@ tables:
     description: 客户（影视租赁业务的消费者主数据）
     columns:
       customer_id: {type: smallint unsigned, comment: 客户主键ID, key: PRI, nullable: false}
-      first_name:  {type: varchar(45),       comment: 客户名, nullable: false}
-      last_name:   {type: varchar(45),       comment: 客户姓, nullable: false}
-      email:       {type: varchar(50),       comment: 客户邮箱（可空）}
+      name:        {type: varchar(45),       comment: 客户中文姓名（单字段）, nullable: false}
+      phone:       {type: varchar(20),       comment: 客户联系电话（11位中文手机号，业务人员完整可见）, nullable: false}
       address_id:  {type: smallint unsigned, comment: 客户地址ID, nullable: false}
       active:      {type: boolean,           comment: 是否活跃标记（1=有效 0=停用；这是账户状态字段，与「近30天有rental记录」的活跃行为含义不同，写活跃客户SQL时请用lookupGlossary确认口径）, nullable: false}
       create_date: {type: datetime,          comment: 客户注册时间, nullable: false}

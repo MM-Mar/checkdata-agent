@@ -67,7 +67,7 @@ print(f"   total={d['total']} first={d['customers'][0] if d['customers'] else No
 check("我的客户约80人(演示集)", 70 <= num(d["total"]) <= 85, f"got {d['total']}")
 tags = {c["tag"] for c in d["customers"]}
 check("客户带标签", tags.issubset({"常客", "活跃", "待唤醒", "普通"}) and len(tags) > 0, f"{tags}")
-check("邮箱已脱敏", all("*" in c["email"] for c in d["customers"] if c["email"]))
+check("客户电话完整展示(登记字段)", all(str(c.get("phone", "")).isdigit() and len(str(c.get("phone", ""))) >= 7 for c in d["customers"] if c.get("phone")), f"{d['customers'][0] if d['customers'] else None}")
 
 print("\n== W5 业绩卡 ==")
 st, r = req("GET", "/data/biz/employee/perf", emp)
