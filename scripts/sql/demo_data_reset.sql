@@ -64,8 +64,9 @@ SELECT n,
            ELSE ST_GeomFromText(CONCAT('POINT(', 113.2644 + MOD(n, 100) * 0.001, ' ', 23.1291 + MOD(n * 7, 100) * 0.001, ')')) END
 FROM seq;
 
--- ---------- 5. 客户 80（中文姓名单字段：20 姓 × 4 名，每城市 20 人，约 1/20 停用） ----------
-INSERT INTO customer (customer_id, name, email, address_id, active, create_date)
+-- ---------- 5. 客户 80（中文姓名单字段 + 手机号：20 姓 × 4 名，每城市 20 人，约 1/20 停用） ----------
+-- 登记字段=展示字段（姓名/电话/城市）；phone 为 13 号段 11 位中文手机号（确定性生成）
+INSERT INTO customer (customer_id, name, phone, address_id, active, create_date)
 WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM seq WHERE n < 80),
 surnames AS (SELECT ROW_NUMBER() OVER () AS r, s FROM (
     VALUES ROW('王'), ROW('李'), ROW('张'), ROW('刘'), ROW('陈'), ROW('杨'), ROW('黄'), ROW('赵'),
@@ -75,7 +76,7 @@ given AS (SELECT ROW_NUMBER() OVER () AS r, g FROM (
     VALUES ROW('伟'), ROW('娜'), ROW('敏'), ROW('洋')) AS v(g))
 SELECT n,
        CONCAT(s.s, g.g),
-       CONCAT('kehu', n, '@huaying.com.cn'),
+       CONCAT('13', MOD(n, 10), LPAD(10000000 + n * 137, 8, '0')),
        n,
        IF(MOD(n, 20) = 0, 0, 1),
        DATE_ADD('2025-06-01', INTERVAL MOD(n * 37, 400) DAY)

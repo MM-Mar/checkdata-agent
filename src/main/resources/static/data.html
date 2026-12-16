@@ -366,11 +366,11 @@
                         <div class="da-panel-title"><i class="fas fa-users"></i> 部门客户（{{ mgrCustomers.total }} 人）</div>
                         <div class="da-panel-body">
                             <table v-if="mgrCustomers.customers.length" class="wb-table">
-                                <thead><tr><th>姓名</th><th>邮箱</th><th>累计租赁</th><th>最近到店</th><th>标签</th></tr></thead>
+                                <thead><tr><th>姓名</th><th>联系电话</th><th>累计租赁</th><th>最近到店</th><th>标签</th></tr></thead>
                                 <tbody>
                                     <tr v-for="c in mgrCustomers.customers" :key="c.customer_id">
                                         <td><b>{{ c.name }}</b></td>
-                                        <td>{{ c.email }}</td>
+                                        <td>{{ c.phone }}</td>
                                         <td>{{ formatNum(c.total_rentals) }} 单</td>
                                         <td>{{ c.last_date }}</td>
                                         <td><span class="da-badge" :class="tagClass(c.tag)">{{ c.tag }}</span></td>

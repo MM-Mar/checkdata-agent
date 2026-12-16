@@ -85,7 +85,7 @@ public class TableQueryService {
             )),
             Map.entry("customer", Map.ofEntries(
                     Map.entry("customer_id", "客户编号"), Map.entry("name", "姓名"),
-                    Map.entry("email", "邮箱"), Map.entry("address_id", "地址编号"),
+                    Map.entry("phone", "联系电话"), Map.entry("address_id", "地址编号"),
                     Map.entry("active", "活跃状态"), Map.entry("create_date", "创建时间"),
                     Map.entry("last_update", "更新时间")
             )),
@@ -130,14 +130,13 @@ public class TableQueryService {
     );
 
     private static final Map<String, Set<String>> SENSITIVE_COLUMNS = Map.ofEntries(
-            Map.entry("customer", Set.of("email")),
             Map.entry("address", Set.of("phone")),
             Map.entry("payment", Set.of("amount"))
     );
     private static final Map<String, Set<String>> BUSINESS_VIEW_FIELDS = Map.ofEntries(
             Map.entry("film", Set.of("film_id", "title", "description", "release_year", "rating", "length", "rental_rate", "stock_count")),
             Map.entry("rental", Set.of("rental_id", "customer_id", "customer_name", "inventory_id", "film_title", "rental_date", "return_date", "status", "overdue_days")),
-            Map.entry("customer", Set.of("customer_id", "address_id", "name", "email", "active", "city")),
+            Map.entry("customer", Set.of("customer_id", "address_id", "name", "phone", "active", "city")),
             Map.entry("payment", Set.of("payment_id", "customer_id", "customer_name", "amount", "payment_date", "film_title")),
             Map.entry("inventory", Set.of("inventory_id", "film_id", "film_title", "store_id")),
             Map.entry("actor", Set.of("actor_id", "name")),
@@ -490,6 +489,14 @@ public class TableQueryService {
         }
     }
 
+    private boolean isEmployeeRole() {
+        try {
+            return StpUtil.getRoleList().contains("employee");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean isSensitive(String table, String column) {
         Set<String> cols = SENSITIVE_COLUMNS.get(table);
         return cols != null && cols.contains(column);
@@ -513,6 +520,9 @@ public class TableQueryService {
 
     private List<Map<String, Object>> maskRowsIfNeeded(String table, List<Map<String, Object>> rows) {
         if (isAdminRole()) return rows;
+        // 金额策略（业务用途判据）：员工 SELF 范围=本人订单，金额完整（报价/收银/对账刚需）；
+        // 经理 DEPT_AND_SUB 明细金额 ****、聚合完整（KPI 走 bizview 聚合接口）
+        if ("payment".equals(table) && isEmployeeRole()) return rows;
         if (SENSITIVE_COLUMNS.getOrDefault(table, Set.of()).isEmpty()) return rows;
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {

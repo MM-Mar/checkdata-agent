@@ -88,14 +88,26 @@ check("employee 个人租赁=演示集1/4约293", num(d["rentals"]) > 250 and nu
 check("employee 个人营收≈演示集1/4约600", num(d["totalRevenue"]) > 400 and num(d["totalRevenue"]) < 900,
       f"got {d['totalRevenue']}")
 
-print("\n== 3. payment.amount 脱敏（角色组织瘦身后：经理明细 ****） ==")
+print("\n== 3. 金额策略（业务用途判据，分支2） ==")
 st, r = req("GET", "/data/payment/rows?page=1&size=2", tokens["mgr_test"])
 rows = r["data"]["rows"]
 print("   manager payment rows:", rows)
 check("经理明细金额脱敏 ****", rows and all(not isinstance(x.get("amount"), (int, float)) for x in rows), f"got {rows}")
 
 st, r = req("GET", "/data/payment/rows?page=1&size=2", tokens["sh_sales"])
-print("   employee payment rows:", r["data"]["rows"])
+rows = r["data"]["rows"]
+print("   employee payment rows:", rows)
+check("员工看自己订单金额为真实数字(SELF范围)", rows and all(isinstance(x.get("amount"), (int, float)) and float(x["amount"]) > 0 for x in rows), f"got {rows}")
+
+print("\n== 3b. customer 去 email 加 phone ==")
+st, r = req("GET", "/data/customer/schema", tokens["admin"])
+cols = [c["name"] for c in r["data"]]
+print("   customer schema cols:", cols)
+check("customer 无 email 有 phone", "email" not in cols and "phone" in cols, f"{cols}")
+st, r = req("GET", "/data/customer/rows?page=1&size=3", tokens["sh_sales"])
+crows = r["data"]["rows"]
+print("   employee customer rows:", crows)
+check("客户 phone 为 11 位手机号(不脱敏)", all(str(x.get("phone", "")).isdigit() and len(str(x.get("phone", ""))) == 11 for x in crows), f"{crows}")
 
 print("\n== 4. 关键字搜索 enrich 列 ==")
 st, r = req("GET", "/data/payment/rows?page=1&size=3&keyword=%E7%8E%8B", tokens["sh_sales"])

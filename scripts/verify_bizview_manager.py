@@ -82,7 +82,7 @@ check("订单金额全部脱敏 ****", len(orders) > 0 and all(o["amount"] == "*
 st, r = req("GET", "/data/biz/manager/customers", mgr)
 d = r["data"]
 print(f"   customers total={d['total']} first={d['customers'][0] if d['customers'] else None}")
-check("部门客户非空且邮箱脱敏", num(d["total"]) > 0 and all("*" in c["email"] for c in d["customers"] if c["email"]))
+check("部门客户非空且电话完整", num(d["total"]) > 0 and all(str(c.get("phone", "")).isdigit() and len(str(c.get("phone", ""))) >= 7 for c in d["customers"] if c.get("phone")))
 
 print("\n== 越权 ==")
 st, r = req("GET", "/data/biz/manager/overview", emp)
