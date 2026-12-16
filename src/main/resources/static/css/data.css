@@ -1,3 +1,35 @@
+/* ===================== 数据页主题变量层 ===================== */
+/* 补齐 --da-* 映射（此前未定义，靠回退渲染）；明暗主题随 html[data-theme] 切换 */
+:root {
+    --da-bg-surface: var(--bg-surface, #FFFFFF);
+    --da-bg-hover: var(--bg-muted, #F1F5F9);
+    --da-border: var(--border-color, #E2E8F0);
+    --da-text-primary: var(--text-primary, #0F172A);
+    --da-text-secondary: var(--text-secondary, #475569);
+    --da-text-tertiary: var(--text-muted, #94A3B8);
+    --da-scroll-thumb: #c3cddb;
+    --da-scroll-thumb-hover: #94a3b8;
+    --da-scroll-track: transparent;
+}
+[data-theme="dark"] {
+    --da-scroll-thumb: #3a4256;
+    --da-scroll-thumb-hover: #556079;
+}
+
+/* ===================== 细窄自定义滚动条（需求6，明暗主题适配） ===================== */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--da-scroll-track); }
+::-webkit-scrollbar-thumb {
+    background: var(--da-scroll-thumb);
+    border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--da-scroll-thumb-hover); }
+::-webkit-scrollbar-corner { background: transparent; }
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--da-scroll-thumb) var(--da-scroll-track);
+}
+
 .da-dashboard-main {
     padding: 24px 28px;
     max-width: 1400px;
@@ -483,7 +515,9 @@
     border-radius: 14px;
     border: 1px solid var(--da-border);
     padding: 14px 10px;
-    height: fit-content;
+    /* 需求6：14 表侧栏可完整滚动（内部滚动，不随页面滚出视口） */
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
     position: sticky;
     top: 80px;
 }
@@ -613,11 +647,23 @@
 .da-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ===== TABLE ===== */
-.da-manage-table-wrap { overflow-x: auto; }
+/* 需求6：表区容器纵向滚动 + 表头吸顶固定；横向滚动保留 */
+.da-manage-table-wrap {
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: calc(100vh - 240px);
+}
 .da-manage-table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: 13px;
+}
+.da-manage-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--da-bg-hover);
 }
 .da-manage-table th {
     padding: 11px 14px;
@@ -918,9 +964,23 @@
 .wb-progress-bar { flex: 1; height: 10px; background: #eef1f5; border-radius: 6px; overflow: hidden; }
 .wb-progress-fill { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #667eea, #764ba2); transition: width 0.3s ease; }
 .wb-progress-pct { font-size: 13px; font-weight: 700; color: #667eea; min-width: 42px; }
-.wb-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wb-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 .wb-table th { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--da-border); color: var(--da-text-tertiary); font-size: 11px; white-space: nowrap; }
 .wb-table td { padding: 8px 10px; border-bottom: 1px solid var(--da-border); }
+/* 需求6：员工台/经理台导航页列表内部滚动 + 表头吸顶固定 */
+.wb-scroll {
+    overflow-y: auto;
+    overflow-x: auto;
+    max-height: calc(100vh - 420px);
+    min-height: 160px;
+}
+.wb-scroll .wb-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--da-bg-hover);
+    border-bottom: 2px solid var(--da-border);
+}
 .wb-pager { display: flex; align-items: center; gap: 8px; margin-top: 12px; justify-content: flex-end; }
 .wb-search-box { display: flex; gap: 6px; width: 100%; }
 .wb-search-box .da-form-input { flex: 1; }
