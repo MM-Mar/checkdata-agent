@@ -228,7 +228,7 @@ UNION ALL SELECT 'film_text', COUNT(*) FROM film_text
 UNION ALL SELECT 'rental', COUNT(*) FROM rental
 UNION ALL SELECT 'payment', COUNT(*) FROM payment
 UNION ALL SELECT 'active_rental', COUNT(*) FROM rental WHERE return_date IS NULL
-UNION ALL SELECT 'overdue_rental', COUNT(*) FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id WHERE r.return_date IS NULL AND NOW() > DATE_ADD(r.rental_date, INTERVAL f.rental_duration DAY);
+UNION ALL SELECT 'overdue_rental', COUNT(*) FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id WHERE r.return_date IS NULL AND NOW() > DATE_ADD(r.rental_date, INTERVAL 7 DAY);
 
 SELECT DATE_FORMAT(payment_date, '%Y-%m') AS m, COUNT(*) AS cnt, ROUND(SUM(amount), 2) AS rev
 FROM payment GROUP BY DATE_FORMAT(payment_date, '%Y-%m') ORDER BY m;

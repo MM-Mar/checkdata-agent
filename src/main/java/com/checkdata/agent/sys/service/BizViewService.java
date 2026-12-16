@@ -152,9 +152,8 @@ public class BizViewService {
         quick.put("active", jdbc.queryForObject(
                 "SELECT COUNT(*) FROM rental WHERE user_id = ? AND return_date IS NULL", Long.class, uid));
         quick.put("overdue", jdbc.queryForObject(
-                "SELECT COUNT(*) FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id " +
-                        "JOIN film f ON i.film_id = f.film_id " +
-                        "WHERE r.user_id = ? AND r.return_date IS NULL AND NOW() > DATE_ADD(r.rental_date, INTERVAL f.rental_duration DAY)",
+                "SELECT COUNT(*) FROM rental " +
+                        "WHERE user_id = ? AND return_date IS NULL AND NOW() > DATE_ADD(rental_date, INTERVAL 7 DAY)",
                 Long.class, uid));
         quick.put("todayOrders", jdbc.queryForObject(
                 "SELECT COUNT(*) FROM payment WHERE user_id = ? AND payment_date >= CURDATE()", Long.class, uid));
@@ -162,7 +161,7 @@ public class BizViewService {
 
         List<Map<String, Object>> rentals = jdbc.queryForList(
                 "SELECT r.rental_id, r.rental_date, r.return_date, c.customer_id, " +
-                        "c.name AS customer_name, f.title, f.rental_duration " +
+                        "c.name AS customer_name, f.title " +
                         "FROM rental r JOIN customer c ON r.customer_id = c.customer_id " +
                         "JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id " +
                         "WHERE r.user_id = ? ORDER BY r.rental_id DESC LIMIT 20", uid);
@@ -176,9 +175,9 @@ public class BizViewService {
             long overdue = 0;
             if (rd == null) {
                 LocalDateTime rent = toLdt(row.get("rental_date"));
-                Integer dur = row.get("rental_duration") == null ? 3 : ((Number) row.get("rental_duration")).intValue();
                 if (rent != null) {
-                    overdue = Math.max(0, ChronoUnit.DAYS.between(rent.plusDays(dur), LocalDateTime.now()));
+                    // 超期统一按 7 天期限计算
+                    overdue = Math.max(0, ChronoUnit.DAYS.between(rent.plusDays(7), LocalDateTime.now()));
                 }
                 item.put("status", overdue > 0 ? "超期 " + overdue + " 天" : "在租中");
                 item.put("overdue_days", overdue);
@@ -218,7 +217,7 @@ public class BizViewService {
 
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT r.rental_id, r.rental_date, c.name AS customer_name, " +
-                        "f.title, DATEDIFF(NOW(), DATE_ADD(r.rental_date, INTERVAL f.rental_duration DAY)) AS overdue_days " +
+                        "f.title, DATEDIFF(NOW(), DATE_ADD(r.rental_date, INTERVAL 7 DAY)) AS overdue_days " +
                         "FROM rental r JOIN customer c ON r.customer_id = c.customer_id " +
                         "JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id " +
                         "WHERE r.user_id = ? AND r.return_date IS NULL " +

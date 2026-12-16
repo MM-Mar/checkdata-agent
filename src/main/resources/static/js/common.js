@@ -369,15 +369,18 @@
         const navItems = [
             { key: 'chat', href: 'index.html', icon: 'fa-comment-dots', text: '聊天' },
             { key: 'skills', href: 'skills.html', icon: 'fa-bolt', text: 'Skills' },
-            { key: 'data', href: 'data.html', icon: 'fa-database', text: '业务数据' },
-            { key: 'role', href: 'role.html', icon: 'fa-user-shield', text: '角色' },
-            { key: 'dept', href: 'dept.html', icon: 'fa-sitemap', text: '部门' }
+            { key: 'data', href: 'data.html', icon: 'fa-database', text: '业务数据' }
+        ];
+        // 管理类页面收进"更多"下拉，避免导航条过长
+        const moreItems = [
+            { key: 'role', href: 'role.html', icon: 'fa-user-shield', text: '角色管理' },
+            { key: 'dept', href: 'dept.html', icon: 'fa-sitemap', text: '部门管理' }
         ];
         if (isAdminUser) {
-            navItems.push({ key: 'audit', href: 'audit.html', icon: 'fa-clipboard-list', text: '审计日志' });
-            navItems.push({ key: 'conversations', href: 'conversations.html', icon: 'fa-comments', text: '对话轮次' });
-            navItems.push({ key: 'files', href: 'files.html', icon: 'fa-folder-open', text: '文件管理' });
-            navItems.push({ key: 'users', href: 'users.html', icon: 'fa-users', text: '用户管理' });
+            moreItems.push({ key: 'audit', href: 'audit.html', icon: 'fa-clipboard-list', text: '审计日志' });
+            moreItems.push({ key: 'conversations', href: 'conversations.html', icon: 'fa-comments', text: '对话轮次' });
+            moreItems.push({ key: 'files', href: 'files.html', icon: 'fa-folder-open', text: '文件管理' });
+            moreItems.push({ key: 'users', href: 'users.html', icon: 'fa-users', text: '用户管理' });
         }
 
         const navHtml = navItems.map(item =>
@@ -385,6 +388,19 @@
                 <i class="fas ${item.icon}"></i><span>${item.text}</span>
             </a>`
         ).join('');
+        const moreActive = moreItems.some(item => item.key === opts.active);
+        const moreHtml = moreItems.map(item =>
+            `<a href="${item.href}" class="da-nav-dropdown-item ${opts.active === item.key ? 'active' : ''}">
+                <i class="fas ${item.icon}"></i><span>${item.text}</span>
+            </a>`
+        ).join('');
+        const navMoreHtml = `
+            <div class="da-nav-more">
+                <button class="da-nav-more-btn ${moreActive ? 'active' : ''}" title="更多页面">
+                    <i class="fas fa-bars"></i><span>更多</span><i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="da-nav-more-dropdown">${moreHtml}</div>
+            </div>`;
 
         const initial = (displayName || '?').charAt(0).toUpperCase();
         const sidebarToggleHtml = opts.sidebarToggle
@@ -419,7 +435,7 @@
                 <span class="da-title">Checkdata Agent</span>
                 <span class="da-badge">智能体</span>
             </div>
-            <nav class="da-header-nav">${navHtml}</nav>
+            <nav class="da-header-nav">${navHtml}${navMoreHtml}</nav>
             <div class="da-header-actions">
                 <button class="da-theme-toggle" title="切换主题">
                     <i class="fas fa-moon icon-moon"></i>
@@ -483,6 +499,19 @@
                 e.stopPropagation();
             });
             document.addEventListener('click', () => userMenu.classList.remove('open'));
+        }
+        // 导航"更多"下拉展开/收起
+        const navMore = document.querySelector('.da-nav-more-btn');
+        if (navMore) {
+            navMore.addEventListener('click', (e) => {
+                const wrap = document.querySelector('.da-nav-more');
+                if (wrap) wrap.classList.toggle('open');
+                e.stopPropagation();
+            });
+            document.addEventListener('click', () => {
+                const wrap = document.querySelector('.da-nav-more');
+                if (wrap) wrap.classList.remove('open');
+            });
         }
     }
 

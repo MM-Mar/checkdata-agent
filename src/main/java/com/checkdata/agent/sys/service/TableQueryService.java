@@ -594,18 +594,14 @@ public class TableQueryService {
             } catch (Exception ignore) {}
         }
         Map<Object, String> filmMap = new HashMap<>();
-        Map<Object, Integer> filmDurMap = new HashMap<>();
         if (!inventoryIds.isEmpty()) {
             try {
                 String ph = String.join(",", java.util.Collections.nCopies(inventoryIds.size(), "?"));
                 List<Map<String, Object>> invRows = jdbc.queryForList(
-                    "SELECT i.inventory_id, f.title, f.rental_duration FROM inventory i JOIN film f ON i.film_id=f.film_id WHERE i.inventory_id IN (" + ph + ")",
+                    "SELECT i.inventory_id, f.title FROM inventory i JOIN film f ON i.film_id=f.film_id WHERE i.inventory_id IN (" + ph + ")",
                     inventoryIds.toArray());
                 for (Map<String, Object> ir : invRows) {
                     filmMap.put(ir.get("inventory_id"), String.valueOf(ir.get("title")));
-                    if (ir.get("rental_duration") != null) {
-                        filmDurMap.put(ir.get("inventory_id"), ((Number) ir.get("rental_duration")).intValue());
-                    }
                 }
             } catch (Exception ignore) {}
         }
@@ -616,15 +612,14 @@ public class TableQueryService {
             r.put("film_title", filmMap.getOrDefault(iid, ""));
             Object rd = r.get("return_date");
             Object rentDate = r.get("rental_date");
-            // 租赁期来自 film.rental_duration（rental 表本身没有该列，此前超期从未真正计算）
-            Integer dur = filmDurMap.get(iid);
             if (rd == null) {
                 r.put("status", "在租中");
                 long overdue = 0;
                 try {
-                    if (rentDate != null && dur != null) {
+                    if (rentDate != null) {
                         java.time.LocalDateTime rent = toLocalDateTime(rentDate);
-                        java.time.LocalDateTime deadline = rent.plusDays(dur);
+                        // 超期统一按 7 天期限计算
+                        java.time.LocalDateTime deadline = rent.plusDays(7);
                         // 历史行（快照日前）按快照日算超期，快照日后的行按当前时间算
                         java.time.LocalDateTime ref = rent.isBefore(snapshotDateTime) ? snapshotDateTime : java.time.LocalDateTime.now();
                         long daysBetween = java.time.temporal.ChronoUnit.DAYS.between(deadline, ref);

@@ -944,3 +944,26 @@
 .wb-seg-btn { padding: 6px 12px; font-size: 12px; border: none; background: var(--da-bg-surface); color: var(--da-text-secondary); cursor: pointer; }
 .wb-seg-btn.on { background: #3b82f6; color: #fff; font-weight: 600; }
 .wb-seg-btn + .wb-seg-btn { border-left: 1px solid var(--da-border); }
+
+
+/* ===== 返回 Agent 键 ===== */
+.da-back-agent {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    margin-right: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--da-text-secondary);
+    background: var(--da-bg-surface);
+    border: 1px solid var(--da-border);
+    border-radius: 8px;
+    text-decoration: none;
+    transition: all 0.15s ease;
+}
+.da-back-agent:hover {
+    color: #3b82f6;
+    border-color: #3b82f6;
+    background: #f0f4ff;
+}
