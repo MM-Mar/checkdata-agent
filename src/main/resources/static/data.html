@@ -58,7 +58,7 @@
                     </div>
                 </section>
 
-                <section class="da-db-row">
+                <section class="da-db-row" v-if="!isEmployee">
                     <div class="da-panel">
                         <div class="da-panel-title"><i class="fas fa-trophy"></i> 热门影片 TOP 5</div>
                         <div class="da-panel-body">
@@ -106,7 +106,7 @@
                     </div>
                 </section>
 
-                <section class="da-db-row">
+                <section class="da-db-row" v-if="!isEmployee">
                     <div class="da-panel">
                         <div class="da-panel-title"><i class="fas fa-film"></i> 影片分级分布</div>
                         <div class="da-panel-body">
@@ -162,7 +162,11 @@
                     <i class="fas fa-table"></i>
                     <div class="da-manage-table-info">
                         <div class="da-manage-table-label">{{ t.label }}</div>
-                        <div class="da-manage-table-sub">{{ t.rows }} 条 · {{ t.columns }} 列</div>
+                        <div class="da-manage-table-sub">
+                            <template v-if="t.totalRows && t.rows !== t.totalRows">可见 {{ t.rows }} / 全量 {{ t.totalRows }} 条</template>
+                            <template v-else>{{ t.rows }} 条</template>
+                            · {{ t.columns }} 列
+                        </div>
                     </div>
                 </div>
             </div>

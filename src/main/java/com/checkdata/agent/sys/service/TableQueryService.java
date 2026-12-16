@@ -82,7 +82,7 @@ public class TableQueryService {
                     Map.entry("country_id", "国家编号"), Map.entry("country", "国家名称"), Map.entry("last_update", "更新时间")
             )),
             Map.entry("customer", Map.ofEntries(
-                    Map.entry("customer_id", "客户编号"), Map.entry("store_id", "门店编号"),
+                    Map.entry("customer_id", "客户编号"),
                     Map.entry("first_name", "姓"), Map.entry("last_name", "名"),
                     Map.entry("email", "邮箱"), Map.entry("address_id", "地址编号"),
                     Map.entry("active", "活跃状态"), Map.entry("create_date", "创建时间"),
@@ -114,7 +114,7 @@ public class TableQueryService {
             )),
             Map.entry("payment", Map.ofEntries(
                     Map.entry("payment_id", "支付编号"), Map.entry("customer_id", "客户编号"),
-                    Map.entry("staff_id", "员工编号"), Map.entry("rental_id", "租赁编号"),
+                    Map.entry("rental_id", "租赁编号"),
                     Map.entry("amount", "金额"), Map.entry("payment_date", "支付时间"),
                     Map.entry("user_id", "操作人"), Map.entry("dept_id", "所属部门"),
                     Map.entry("last_update", "更新时间")
@@ -122,7 +122,7 @@ public class TableQueryService {
             Map.entry("rental", Map.ofEntries(
                     Map.entry("rental_id", "租赁编号"), Map.entry("rental_date", "租赁时间"),
                     Map.entry("inventory_id", "库存编号"), Map.entry("customer_id", "客户编号"),
-                    Map.entry("return_date", "归还时间"), Map.entry("staff_id", "员工编号"),
+                    Map.entry("return_date", "归还时间"),
                     Map.entry("user_id", "操作人"), Map.entry("dept_id", "所属部门"),
                     Map.entry("last_update", "更新时间")
             ))
@@ -136,7 +136,7 @@ public class TableQueryService {
     private static final Map<String, Set<String>> BUSINESS_VIEW_FIELDS = Map.ofEntries(
             Map.entry("film", Set.of("film_id", "title", "description", "release_year", "rating", "length", "rental_rate", "stock_count")),
             Map.entry("rental", Set.of("rental_id", "customer_id", "customer_name", "inventory_id", "film_title", "rental_date", "return_date", "status", "overdue_days")),
-            Map.entry("customer", Set.of("customer_id", "store_id", "first_name", "last_name", "email", "active", "city")),
+            Map.entry("customer", Set.of("customer_id", "address_id", "first_name", "last_name", "email", "active", "city")),
             Map.entry("payment", Set.of("payment_id", "customer_id", "customer_name", "amount", "payment_date", "film_title")),
             Map.entry("inventory", Set.of("inventory_id", "film_id", "film_title", "store_id")),
             Map.entry("actor", Set.of("actor_id", "first_name", "last_name")),
@@ -159,6 +159,25 @@ public class TableQueryService {
             Map.entry("customer_name", "客户姓名"),
             Map.entry("film_title", "影片名称"),
             Map.entry("city", "所在城市")
+    );
+
+    /**
+     * 关键字搜索的 enrich 子查询条件：key=主表列名（必须真实存在），value=子查询 SQL（含 1 个 ? 占位）。
+     * payment/rental 原始列无字符串类型，靠这里让"客户姓名/影片名"可搜索。
+     */
+    private static final Map<String, Map<String, String>> ENRICH_KEYWORD_CONDITIONS = Map.of(
+            Map.entry("payment", Map.of(
+                    "customer_id", "SELECT customer_id FROM customer WHERE CONCAT(first_name, ' ', last_name) LIKE ?",
+                    "rental_id", "SELECT r.rental_id FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id WHERE f.title LIKE ?")),
+            Map.entry("rental", Map.of(
+                    "customer_id", "SELECT customer_id FROM customer WHERE CONCAT(first_name, ' ', last_name) LIKE ?",
+                    "inventory_id", "SELECT i.inventory_id FROM inventory i JOIN film f ON i.film_id = f.film_id WHERE f.title LIKE ?")),
+            Map.entry("customer", Map.of(
+                    "address_id", "SELECT a.address_id FROM address a JOIN city c ON a.city_id = c.city_id WHERE c.city LIKE ?")),
+            Map.entry("address", Map.of(
+                    "city_id", "SELECT city_id FROM city WHERE city LIKE ?")),
+            Map.entry("inventory", Map.of(
+                    "film_id", "SELECT film_id FROM film WHERE title LIKE ?"))
     );
 
     private final JdbcTemplate jdbc;
@@ -274,7 +293,20 @@ public class TableQueryService {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("name", t);
             m.put("label", TABLE_LABELS.getOrDefault(t, t));
-            m.put("rows", rowCountCache.getOrDefault(t, 0L));
+            long fullRows = rowCountCache.getOrDefault(t, 0L);
+            long visibleRows = fullRows;
+            if (!admin) {
+                // 按当前用户数据范围计算可见行数，与点击后实际看到的一致
+                try {
+                    Long c = jdbc.queryForObject(rewriteWithScope("SELECT COUNT(*) FROM " + t), Long.class);
+                    visibleRows = c == null ? 0L : c;
+                } catch (Exception e) {
+                    log.warn("visible count fail {}: {}", t, e.getMessage());
+                    visibleRows = 0L;
+                }
+            }
+            m.put("rows", visibleRows);
+            m.put("totalRows", fullRows);
             m.put("columns", schemaCache.getOrDefault(t, List.of()).size());
             m.put("canQuery", true);
             m.put("canExport", admin || canExport(t));
@@ -346,12 +378,28 @@ public class TableQueryService {
         List<Object> args = new ArrayList<>();
         String keyword = dto.getKeyword();
         if (keyword != null && !keyword.isBlank()) {
+            String like = "%" + keyword + "%";
+            List<String> conds = new ArrayList<>();
             List<String> stringCols = filterKeywordColsForRole(table, cols);
-            if (!stringCols.isEmpty()) {
-                sql.append(" WHERE ");
-                sql.append(String.join(" LIKE ? OR ", stringCols)).append(" LIKE ?");
-                String like = "%" + keyword + "%";
-                for (int i = 0; i < stringCols.size(); i++) args.add(like);
+            for (String c : stringCols) {
+                conds.add(c + " LIKE ?");
+                args.add(like);
+            }
+            // enrich 列（客户姓名/影片名/城市）也参与搜索：payment/rental 原始列无字符串类型，
+            // 此前非管理员搜索关键字静默失效。子查询走权限改写（SELF 下 inventory 子查询被拦
+            // 空属预期，customer 不受限可正常命中）。
+            Map<String, String> enrichConds = ENRICH_KEYWORD_CONDITIONS.get(table);
+            if (enrichConds != null) {
+                Set<String> colNames = cols.stream().map(ColumnInfo::getName).collect(java.util.stream.Collectors.toSet());
+                for (Map.Entry<String, String> e : enrichConds.entrySet()) {
+                    if (colNames.contains(e.getKey())) {
+                        conds.add(e.getKey() + " IN (" + e.getValue() + ")");
+                        args.add(like);
+                    }
+                }
+            }
+            if (!conds.isEmpty()) {
+                sql.append(" WHERE (").append(String.join(" OR ", conds)).append(")");
             }
         }
 
@@ -824,11 +872,58 @@ public class TableQueryService {
         return null;
     }
 
+    /**
+     * payment/rental 的 user_id/dept_id 必须真实存在（sys_user/sys_dept），
+     * 防止写入悬空孤儿数据（此前 dept_id DEFAULT 1 即可产生）。
+     *
+     * @param require true=新增：两列必填（列 NOT NULL 且已去除默认值）；false=更新：有则校验
+     */
+    private void validateScopeColumns(String table, Map<String, Object> data, boolean require) {
+        if (!("payment".equals(table) || "rental".equals(table))) return;
+        for (String col : List.of("user_id", "dept_id")) {
+            Object v = data.get(col);
+            if (v == null) {
+                if (require) {
+                    throw new IllegalArgumentException("缺少必填字段 " + col + "（" +
+                            ("user_id".equals(col) ? "操作人" : "所属部门") + "）");
+                }
+                continue;
+            }
+            String refTable = "user_id".equals(col) ? "sys_user" : "sys_dept";
+            Long id = ((Number) v).longValue();
+            Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM " + refTable + " WHERE id = ?", Integer.class, id);
+            if (exists == null || exists == 0) {
+                throw new IllegalArgumentException(
+                        ("user_id".equals(col) ? "操作人" : "部门") + "不存在: " + id);
+            }
+        }
+    }
+
+    /**
+     * 校验并返回原因：合法返回 null，非法返回中文原因。
+     */
+    private String scopeErrorReason(String table, Map<String, Object> data, Set<Long> validDepts, Set<Long> validUsers) {
+        if (!("payment".equals(table) || "rental".equals(table))) return null;
+        for (String col : List.of("user_id", "dept_id")) {
+            Object v = data.get(col);
+            if (v == null) {
+                return "缺少必填字段 " + col + "（" + ("user_id".equals(col) ? "操作人" : "所属部门") + "）";
+            }
+            Long id = ((Number) v).longValue();
+            Set<Long> valid = "user_id".equals(col) ? validUsers : validDepts;
+            if (!valid.contains(id)) {
+                return ("user_id".equals(col) ? "操作人" : "部门") + "不存在: " + id;
+            }
+        }
+        return null;
+    }
+
     public Map<String, Object> insertRow(String table, Map<String, Object> data) {
         validateTable(table);
         requireAdmin();
         List<String> cols = whitelistColumns(table, data, true);
         if (cols.isEmpty()) throw new IllegalArgumentException("no valid columns to insert");
+        validateScopeColumns(table, data, true);
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder("INSERT INTO ").append(table).append(" (");
         sql.append(String.join(", ", cols)).append(") VALUES (");
@@ -858,6 +953,7 @@ public class TableQueryService {
         if (pk == null) throw new IllegalArgumentException("table has no primary key");
         List<String> cols = whitelistColumns(table, data, true);
         if (cols.isEmpty()) throw new IllegalArgumentException("no valid columns to update");
+        validateScopeColumns(table, data, false);
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder("UPDATE ").append(table).append(" SET ");
         for (int i = 0; i < cols.size(); i++) {
@@ -881,7 +977,7 @@ public class TableQueryService {
         if (n == 0) throw new IllegalArgumentException("row not found: " + pk.getName() + "=" + pkValue);
     }
 
-    public int importCsv(String table, byte[] csvBytes) {
+    public Map<String, Object> importCsv(String table, byte[] csvBytes) {
         validateTable(table);
         requireAdmin();
         String csv = new String(csvBytes, java.nio.charset.StandardCharsets.UTF_8);
@@ -905,7 +1001,16 @@ public class TableQueryService {
         }
         if (importCols.isEmpty()) throw new IllegalArgumentException("no valid columns to import");
 
+        Set<Long> validDepts = new HashSet<>();
+        Set<Long> validUsers = new HashSet<>();
+        if ("payment".equals(table) || "rental".equals(table)) {
+            jdbc.query("SELECT id FROM sys_dept", rs -> validDepts.add(rs.getLong(1)));
+            jdbc.query("SELECT id FROM sys_user", rs -> validUsers.add(rs.getLong(1)));
+        }
+
         int imported = 0;
+        int failed = 0;
+        List<String> errors = new ArrayList<>();
         for (int i = 1; i < lines.length; i++) {
             String line = lines[i].trim();
             if (line.isEmpty()) continue;
@@ -924,13 +1029,21 @@ public class TableQueryService {
                 for (String col : importCols) {
                     insertData.put(col, convertValue(table, col, String.valueOf(data.get(col))));
                 }
+                String reason = scopeErrorReason(table, insertData, validDepts, validUsers);
+                if (reason != null) throw new IllegalArgumentException(reason);
                 insertRowInternal(table, insertData);
                 imported++;
             } catch (Exception e) {
+                failed++;
+                if (errors.size() < 50) errors.add("\u7B2C " + (i + 1) + " \u884C: " + e.getMessage());
                 log.warn("import row {} fail: {}", i + 1, e.getMessage());
             }
         }
-        return imported;
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("imported", imported);
+        result.put("failed", failed);
+        result.put("errors", errors);
+        return result;
     }
 
     private List<String> parseCsvLine(String line) {
@@ -1224,6 +1337,9 @@ public class TableQueryService {
 
         Map<String, Integer> colIndex = new LinkedHashMap<>();
         List<Object[]> dataRows = new ArrayList<>();
+        int success = 0;
+        int fail = 0;
+        List<String> errors = new ArrayList<>();
 
         try (Workbook wb = new XSSFWorkbook(is)) {
             Sheet sheet = wb.getSheetAt(0);
@@ -1244,6 +1360,13 @@ public class TableQueryService {
                 }
             }
 
+            Set<Long> validDepts = new HashSet<>();
+            Set<Long> validUsers = new HashSet<>();
+            if ("payment".equals(table) || "rental".equals(table)) {
+                jdbc.query("SELECT id FROM sys_dept", rs -> validDepts.add(rs.getLong(1)));
+                jdbc.query("SELECT id FROM sys_user", rs -> validUsers.add(rs.getLong(1)));
+            }
+
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r);
                 if (row == null) continue;
@@ -1259,46 +1382,52 @@ public class TableQueryService {
                         }
                     }
                 }
-                if (hasData) {
-                    dataRows.add(values);
+                if (!hasData) continue;
+                Map<String, Object> rowData = new LinkedHashMap<>();
+                for (int i = 0; i < insertCols.size(); i++) {
+                    rowData.put(insertCols.get(i), values[i]);
                 }
+                String reason = scopeErrorReason(table, rowData, validDepts, validUsers);
+                if (reason != null) {
+                    fail++;
+                    if (errors.size() < 50) errors.add("第 " + (r + 1) + " 行: " + reason);
+                    continue;
+                }
+                dataRows.add(values);
+            }
+            java.sql.Connection conn = null;
+            java.sql.PreparedStatement ps = null;
+            try {
+                conn = dataSource.getConnection();
+                conn.setAutoCommit(false);
+                String placeholders = String.join(", ", java.util.Collections.nCopies(insertCols.size(), "?"));
+                String sql = "INSERT INTO " + table + " (" + String.join(", ", insertCols) + ") VALUES (" + placeholders + ")";
+                ps = conn.prepareStatement(sql);
+                for (Object[] values : dataRows) {
+                    for (int i = 0; i < values.length; i++) {
+                        ps.setObject(i + 1, values[i]);
+                    }
+                    ps.addBatch();
+                }
+                int[] results = ps.executeBatch();
+                conn.commit();
+                for (int r : results) {
+                    if (r > 0) success += r;
+                }
+                fail += dataRows.size() - success;
+            } catch (Exception e) {
+                if (conn != null) { try { conn.rollback(); } catch (Exception ignore) {} }
+                errors.add(e.getMessage());
+                success = 0;
+                fail = dataRows.size() + fail;
+            } finally {
+                if (ps != null) try { ps.close(); } catch (Exception ignore) {}
+                if (conn != null) try { conn.close(); } catch (Exception ignore) {}
             }
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             throw new RuntimeException("Excel 读取失败: " + e.getMessage(), e);
-        }
-
-        int success = 0, fail = 0;
-        List<String> errors = new ArrayList<>();
-        java.sql.Connection conn = null;
-        java.sql.PreparedStatement ps = null;
-        try {
-            conn = dataSource.getConnection();
-            conn.setAutoCommit(false);
-            String placeholders = String.join(", ", java.util.Collections.nCopies(insertCols.size(), "?"));
-            String sql = "INSERT INTO " + table + " (" + String.join(", ", insertCols) + ") VALUES (" + placeholders + ")";
-            ps = conn.prepareStatement(sql);
-            for (Object[] values : dataRows) {
-                for (int i = 0; i < values.length; i++) {
-                    ps.setObject(i + 1, values[i]);
-                }
-                ps.addBatch();
-            }
-            int[] results = ps.executeBatch();
-            conn.commit();
-            for (int r : results) {
-                if (r > 0) success += r;
-            }
-            fail = dataRows.size() - success;
-        } catch (Exception e) {
-            if (conn != null) { try { conn.rollback(); } catch (Exception ignore) {} }
-            errors.add(e.getMessage());
-            success = 0;
-            fail = dataRows.size();
-        } finally {
-            if (ps != null) try { ps.close(); } catch (Exception ignore) {}
-            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
