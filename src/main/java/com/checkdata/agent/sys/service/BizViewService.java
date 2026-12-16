@@ -633,4 +633,195 @@ public class BizViewService {
         r.put("customers", out);
         return r;
     }
+
+    // ==================== 分析师分析台 ====================
+
+    private boolean isAnalyst() {
+        return hasRole("analyst");
+    }
+
+    private void requireAnalystOrAdmin() {
+        if (!isAnalyst() && !isAdmin()) throw new SecurityException("仅分析师可访问分析台");
+    }
+
+    /** 分析师数据范围（DEPT scope 的部门列表，跨区分析员为多个部门） */
+    private List<Long> analystScopeDepts() {
+        if (isAdmin()) return deptTreeCache.collectWithSubtree(100L);
+        try {
+            List<Long> depts = jdbc.queryForList(
+                    "SELECT dept_id FROM sys_user_dept WHERE user_id = ? ORDER BY dept_id", Long.class, currentUserId());
+            return depts;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    /** A1: 跨部门对比矩阵（scope 内部门并排：笔数/营收/客单价，本月至今） */
+    public Map<String, Object> analystCompare() {
+        requireAnalystOrAdmin();
+        List<Long> scope = analystScopeDepts();
+        String in = inList(scope);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT d.id, d.name, " +
+                        "(SELECT COUNT(*) FROM rental r WHERE r.dept_id = d.id AND r.rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS n, " +
+                        "(SELECT COALESCE(SUM(p.amount), 0) FROM payment p WHERE p.dept_id = d.id AND p.payment_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS rev " +
+                        "FROM sys_dept d WHERE d.id IN (" + in + ") ORDER BY rev DESC");
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("deptId", row.get("id"));
+            item.put("deptName", row.get("name"));
+            long n = ((Number) row.get("n")).longValue();
+            java.math.BigDecimal rev = (java.math.BigDecimal) row.get("rev");
+            item.put("rentals", n);
+            item.put("revenue", rev);
+            item.put("avgAmount", n > 0 ? Math.round(rev.doubleValue() / n * 100) / 100.0 : 0);
+            out.add(item);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("scopeDepts", scope);
+        r.put("departments", out);
+        return r;
+    }
+
+    /** A2: 分类维度分析（营收/笔数排行 + 占比，近 12 月补种期） */
+    public Map<String, Object> analystCategories() {
+        requireAnalystOrAdmin();
+        String in = inList(analystScopeDepts());
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT c.name, COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev " +
+                        "FROM rental r JOIN payment p ON p.rental_id = r.rental_id " +
+                        "JOIN inventory i ON r.inventory_id = i.inventory_id " +
+                        "JOIN film_category fc ON fc.film_id = i.film_id " +
+                        "JOIN category c ON c.category_id = fc.category_id " +
+                        "WHERE r.dept_id IN (" + in + ") AND r.rental_id > 16049 " +
+                        "GROUP BY c.category_id, c.name ORDER BY rev DESC");
+        double totalRev = rows.stream().mapToDouble(x -> ((java.math.BigDecimal) x.get("rev")).doubleValue()).sum();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("category", row.get("name"));
+            item.put("rentals", row.get("n"));
+            item.put("revenue", row.get("rev"));
+            item.put("share", totalRev > 0 ? Math.round(((java.math.BigDecimal) row.get("rev")).doubleValue() / totalRev * 1000) / 10.0 : 0);
+            out.add(item);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("categories", out);
+        return r;
+    }
+
+    /** A3: 价格带分布（rental_rate 五档：片数/租赁数/营收，近 12 月补种期）；分析师按 scope，市场/管理员为全司口径（选品需要） */
+    public Map<String, Object> analystPriceBands() {
+        if (!isAnalyst() && !isMarket() && !isAdmin()) throw new SecurityException("无权访问价格带分析");
+        String scopeCond = isAnalyst() ? "r.dept_id IN (" + inList(analystScopeDepts()) + ") AND " : "";
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT f.rental_rate AS band, COUNT(DISTINCT f.film_id) AS films, COUNT(r.rental_id) AS n, " +
+                        "COALESCE(SUM(p.amount), 0) AS rev " +
+                        "FROM rental r JOIN payment p ON p.rental_id = r.rental_id " +
+                        "JOIN inventory i ON r.inventory_id = i.inventory_id " +
+                        "JOIN film f ON i.film_id = f.film_id " +
+                        "WHERE " + scopeCond + "r.rental_id > 16049 " +
+                        "GROUP BY f.rental_rate ORDER BY f.rental_rate");
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("band", row.get("band"));
+            item.put("films", row.get("films"));
+            item.put("rentals", row.get("n"));
+            item.put("revenue", row.get("rev"));
+            out.add(item);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("bands", out);
+        return r;
+    }
+
+    // ==================== 市场选品台 ====================
+
+    private boolean isMarket() {
+        return hasRole("market_staff");
+    }
+
+    private void requireMarketOrAdmin() {
+        if (!isMarket() && !isAdmin()) throw new SecurityException("仅市场专员可访问选品台");
+    }
+
+    /**
+     * 选品视角为公司级职能：以下聚合查询不按市场专员挂载部门过滤（仅聚合数字，不含明细行/客户信息），
+     * 与行级数据权限（payment/rental 明细仍按 DEPT 过滤）不冲突。
+     */
+
+    /** K1: 热映排行 TOP20（近 12 月，租赁次数 + 营收） */
+    public Map<String, Object> marketHot(int limit) {
+        requireMarketOrAdmin();
+        int n = Math.min(Math.max(1, limit), 50);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT f.film_id, f.title, f.release_year, COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev " +
+                        "FROM rental r JOIN payment p ON p.rental_id = r.rental_id " +
+                        "JOIN inventory i ON r.inventory_id = i.inventory_id " +
+                        "JOIN film f ON i.film_id = f.film_id " +
+                        "WHERE r.rental_id > 16049 " +
+                        "GROUP BY f.film_id, f.title, f.release_year ORDER BY n DESC LIMIT " + n);
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("hotFilms", rows);
+        return r;
+    }
+
+    /** K2: 库存健康度（每片库存 vs 近 30 天流转：🔥热销/⚠️滞销/💤缺货/正常） */
+    public Map<String, Object> marketStock(int page, int size) {
+        requireMarketOrAdmin();
+        int p = Math.max(1, page);
+        int s = Math.min(Math.max(1, size), 100);
+        int offset = (p - 1) * s;
+        long total = jdbc.queryForObject("SELECT COUNT(*) FROM film WHERE film_id > 1000", Long.class);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT f.film_id, f.title, f.rental_rate, " +
+                        "(SELECT COUNT(*) FROM inventory i WHERE i.film_id = f.film_id) AS stock, " +
+                        "(SELECT COUNT(*) FROM inventory i JOIN rental r ON r.inventory_id = i.inventory_id " +
+                        " WHERE i.film_id = f.film_id AND r.return_date IS NULL) AS rented_out, " +
+                        "(SELECT COUNT(*) FROM inventory i JOIN rental r ON r.inventory_id = i.inventory_id " +
+                        " WHERE i.film_id = f.film_id AND r.rental_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)) AS flow30d " +
+                        "FROM film f WHERE f.film_id > 1000 ORDER BY f.film_id LIMIT " + s + " OFFSET " + offset);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("film_id", row.get("film_id"));
+            item.put("title", row.get("title"));
+            item.put("rental_rate", row.get("rental_rate"));
+            long stock = ((Number) row.get("stock")).longValue();
+            long rented = ((Number) row.get("rented_out")).longValue();
+            long flow = ((Number) row.get("flow30d")).longValue();
+            item.put("stock", stock);
+            item.put("rentedOut", rented);
+            item.put("flow30d", flow);
+            String flag;
+            if (stock == 0) flag = "缺货";
+            else if (stock > 0 && flow == 0) flag = "滞销";
+            else if (stock > 0 && flow >= stock * 4) flag = "热销";
+            else flag = "正常";
+            item.put("flag", flag);
+            out.add(item);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("total", total);
+        r.put("page", p);
+        r.put("films", out);
+        return r;
+    }
+
+    /** K3: 新片 vs 老片表现（近 12 月补种期 + 历史期对照） */
+    public Map<String, Object> marketEra() {
+        requireMarketOrAdmin();
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT CASE WHEN f.release_year >= 2025 THEN '新片(2025-2026)' ELSE '老片(2006及前)' END AS era, " +
+                        "COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev " +
+                        "FROM rental r JOIN payment p ON p.rental_id = r.rental_id " +
+                        "JOIN inventory i ON r.inventory_id = i.inventory_id " +
+                        "JOIN film f ON i.film_id = f.film_id " +
+                        "WHERE r.rental_id > 16049 GROUP BY era ORDER BY n DESC");
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("eras", rows);
+        return r;
+    }
 }
