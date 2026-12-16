@@ -143,7 +143,7 @@ public class BizViewService {
                 "SELECT COUNT(*) FROM rental WHERE user_id = ? AND return_date IS NULL AND cancelled = 0", Long.class, uid));
         quick.put("overdue", jdbc.queryForObject(
                 "SELECT COUNT(*) FROM rental " +
-                        "WHERE user_id = ? AND return_date IS NULL AND cancelled = 0 AND NOW() > DATE_ADD(rental_date, INTERVAL 7 DAY)",
+                        "WHERE user_id = ? AND return_date IS NULL AND cancelled = 0 AND DATEDIFF(CURDATE(), DATE(rental_date)) > 7",
                 Long.class, uid));
         quick.put("todayOrders", jdbc.queryForObject(
                 "SELECT COUNT(*) FROM payment WHERE user_id = ? AND cancelled = 0 AND payment_date >= CURDATE()", Long.class, uid));
@@ -487,7 +487,7 @@ public class BizViewService {
 
     // ==================== 员工工作台 5 导航页（2026-12-17 重构） ====================
 
-    /** 订单状态公共规则（在租/超期 N 天/已归还/已作废） */
+    /** 订单状态公共规则（在租/超期 N 天/已归还/已作废；超期按整天口径，与 tasks DATEDIFF 一致） */
     private Map<String, Object> orderStatusOf(Map<String, Object> row) {
         Map<String, Object> st = new LinkedHashMap<>();
         boolean cancelled = row.get("cancelled") != null && ((Number) row.get("cancelled")).intValue() == 1;
@@ -500,7 +500,8 @@ public class BizViewService {
             st.put("overdue_days", 0);
         } else {
             LocalDateTime rent = toLdt(row.get("rental_date"));
-            long overdue = rent == null ? 0 : Math.max(0, ChronoUnit.DAYS.between(rent.plusDays(7), LocalDateTime.now()));
+            long overdue = rent == null ? 0 : Math.max(0,
+                    ChronoUnit.DAYS.between(rent.toLocalDate().plusDays(7), java.time.LocalDate.now()));
             st.put("status", overdue > 0 ? "超期 " + overdue + " 天" : "在租中");
             st.put("overdue_days", overdue);
         }
@@ -740,6 +741,16 @@ public class BizViewService {
     /** 导航页5: 影片卡片（简介/分类/演员/评级/库存/热度） */
     public Map<String, Object> filmCard(Long filmId) {
         requireEmployeeOrAdmin();
+        return filmCardInternal(filmId);
+    }
+
+    /** T6: 影片卡片（经理入口，同一公司级卡片） */
+    public Map<String, Object> managerFilmCard(Long filmId) {
+        requireManagerOrAdmin();
+        return filmCardInternal(filmId);
+    }
+
+    private Map<String, Object> filmCardInternal(Long filmId) {
         if (filmId == null) throw new IllegalArgumentException("影片编号不能为空");
         Map<String, Object> f;
         try {
@@ -1025,7 +1036,8 @@ public class BizViewService {
     }
 
     /**
-     * M1~M3: 指定 scope（deptId 为根）的经营总览：KPI + 环比 + 14 天趋势 + 热门影片 + 员工排行。
+     * M1~M3: 指定 scope（deptId 为根）的经营总览：今日快报 + KPI + 环比 + 14 天趋势 + 热门影片 + 员工排行
+     *        + 分类排行 + 库存健康（原分析台/选品台能力并入，2026-12-17）。
      * C3: period 时间口径 month=本月至今 / last=上月同期 / all=累计。
      */
     public Map<String, Object> managerOverview(Long deptId, String period) {
@@ -1122,39 +1134,378 @@ public class BizViewService {
                         "LEFT JOIN payment p ON p.rental_id = r.rental_id AND p.cancelled = 0 " +
                         "GROUP BY u.id, u.nickname, u.username ORDER BY rev DESC, n DESC");
         r.put("staffRank", staffRank);
+
+        // 今日快报（纯展示 4 卡：今日开单/今日收款/超期单/在租单）
+        Map<String, Object> today = new LinkedHashMap<>();
+        today.put("todayOrders", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") AND cancelled = 0 AND rental_date >= CURDATE()", Long.class));
+        today.put("todayRevenue", jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE dept_id IN (" + in + ") AND cancelled = 0 AND payment_date >= CURDATE()",
+                java.math.BigDecimal.class));
+        today.put("overdue", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") AND return_date IS NULL AND cancelled = 0 " +
+                        "AND DATEDIFF(CURDATE(), DATE(rental_date)) > 7", Long.class));
+        today.put("activeRentals", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") AND return_date IS NULL AND cancelled = 0", Long.class));
+        r.put("todayBrief", today);
+
+        // T1: 分类排行条（近 12 月，含占比）
+        List<Map<String, Object>> catRows = jdbc.queryForList(
+                "SELECT c.name, COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev " +
+                        "FROM rental r JOIN payment p ON p.rental_id = r.rental_id AND p.cancelled = 0 " +
+                        "JOIN inventory i ON r.inventory_id = i.inventory_id " +
+                        "JOIN film_category fc ON fc.film_id = i.film_id " +
+                        "JOIN category c ON c.category_id = fc.category_id " +
+                        "WHERE r.dept_id IN (" + in + ") AND r.cancelled = 0 " +
+                        "GROUP BY c.category_id, c.name ORDER BY rev DESC");
+        double totalCatRev = catRows.stream().mapToDouble(x -> ((java.math.BigDecimal) x.get("rev")).doubleValue()).sum();
+        List<Map<String, Object>> catOut = new ArrayList<>();
+        for (Map<String, Object> row : catRows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("category", row.get("name"));
+            item.put("rentals", row.get("n"));
+            item.put("revenue", row.get("rev"));
+            item.put("share", totalCatRev > 0 ? Math.round(((java.math.BigDecimal) row.get("rev")).doubleValue() / totalCatRev * 1000) / 10.0 : 0);
+            catOut.add(item);
+        }
+        r.put("categoryRank", catOut);
+
+        // T1: 库存健康（🔥热销/⚠️滞销/💤缺货，scope 口径 30 天流转）
+        List<Map<String, Object>> stockRows = jdbc.queryForList(
+                "SELECT f.film_id, f.title, f.rental_rate, " +
+                        "(SELECT COUNT(*) FROM inventory i WHERE i.film_id = f.film_id) AS stock, " +
+                        "(SELECT COUNT(*) FROM inventory i JOIN rental r ON r.inventory_id = i.inventory_id " +
+                        " WHERE i.film_id = f.film_id AND r.return_date IS NULL AND r.cancelled = 0 AND r.dept_id IN (" + in + ")) AS rented_out, " +
+                        "(SELECT COUNT(*) FROM inventory i JOIN rental r ON r.inventory_id = i.inventory_id " +
+                        " WHERE i.film_id = f.film_id AND r.cancelled = 0 AND r.dept_id IN (" + in + ") " +
+                        " AND r.rental_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)) AS flow30d " +
+                        "FROM film f ORDER BY flow30d DESC");
+        List<Map<String, Object>> stockOut = new ArrayList<>();
+        for (Map<String, Object> row : stockRows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("film_id", row.get("film_id"));
+            item.put("title", row.get("title"));
+            item.put("rental_rate", row.get("rental_rate"));
+            long stock = ((Number) row.get("stock")).longValue();
+            long rented = ((Number) row.get("rented_out")).longValue();
+            long flow = ((Number) row.get("flow30d")).longValue();
+            item.put("stock", stock);
+            item.put("rentedOut", rented);
+            item.put("flow30d", flow);
+            String flag;
+            if (stock == 0) flag = "缺货";
+            else if (flow == 0) flag = "滞销";
+            else if (flow >= stock * 4) flag = "热销";
+            else flag = "正常";
+            item.put("flag", flag);
+            stockOut.add(item);
+        }
+        r.put("stockHealth", stockOut);
         return r;
     }
 
-    /** M4: 部门订单（最近 20 笔，金额对经理脱敏 ****） */
-    public Map<String, Object> managerOrders(Long deptId, int limit) {
+    /**
+     * T4: 部门订单（分页 + 状态筛选 + 日期筛选；金额对经理脱敏 ****，聚合走 daily 接口）。
+     * status: all/overdue/active/returned/cancelled；date: yyyy-MM-dd 选日流水。
+     */
+    public Map<String, Object> managerOrders(Long deptId, int page, int size, String status, String date) {
         requireManagerOrAdmin();
         Long scopeRoot = resolveManagerScope(deptId);
         String in = inList(deptTreeCache.collectWithSubtree(scopeRoot));
-        int n = Math.min(Math.max(1, limit), 50);
+        int p = Math.max(1, page);
+        int s = Math.min(Math.max(1, size), 100);
+        int offset = (p - 1) * s;
+
+        List<String> conds = new ArrayList<>();
+        conds.add("r.dept_id IN (" + in + ")");
+        String st = status == null ? "all" : status;
+        switch (st) {
+            case "overdue" -> conds.add("r.return_date IS NULL AND r.cancelled = 0 AND DATEDIFF(CURDATE(), DATE(r.rental_date)) > 7");
+            case "active" -> conds.add("r.return_date IS NULL AND r.cancelled = 0 AND DATEDIFF(CURDATE(), DATE(r.rental_date)) <= 7");
+            case "returned" -> conds.add("r.return_date IS NOT NULL AND r.cancelled = 0");
+            case "cancelled" -> conds.add("r.cancelled = 1");
+            default -> conds.add("1 = 1");
+        }
+        if (date != null && date.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            conds.add("DATE(r.rental_date) = '" + date + "'");
+        }
+        String where = String.join(" AND ", conds);
+
+        long total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental r WHERE " + where, Long.class);
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT p.payment_id, p.payment_date, c.name AS customer_name, f.title, u.username " +
-                        "FROM payment p JOIN customer c ON p.customer_id = c.customer_id " +
-                        "JOIN rental r ON p.rental_id = r.rental_id " +
+                "SELECT r.rental_id, r.rental_date, r.return_date, r.cancelled, c.name AS customer_name, f.title, " +
+                        "p.amount, u.username, p.payment_date " +
+                        "FROM rental r JOIN customer c ON r.customer_id = c.customer_id " +
                         "JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id " +
-                        "JOIN sys_user u ON p.user_id = u.id " +
-                        "WHERE p.dept_id IN (" + in + ") ORDER BY p.payment_id DESC LIMIT " + n);
+                        "LEFT JOIN payment p ON p.rental_id = r.rental_id " +
+                        "JOIN sys_user u ON r.user_id = u.id " +
+                        "WHERE " + where + " ORDER BY r.rental_id DESC LIMIT ? OFFSET ?", s, offset);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
-            item.put("payment_id", row.get("payment_id"));
+            item.put("rental_id", row.get("rental_id"));
             item.put("customer_name", row.get("customer_name"));
             item.put("film_title", row.get("title"));
             item.put("amount", "****");
             item.put("operator", row.get("username"));
+            item.put("rental_date", row.get("rental_date") == null ? "" : row.get("rental_date").toString().substring(0, 16));
             item.put("payment_date", row.get("payment_date") == null ? "" : row.get("payment_date").toString().substring(0, 16));
+            item.put("return_date", row.get("return_date") == null ? "" : row.get("return_date").toString().substring(0, 16));
+            item.put("cancelled", row.get("cancelled"));
+            Map<String, Object> ost = orderStatusOf(row);
+            item.put("status", ost.get("status"));
+            item.put("overdue_days", ost.get("overdue_days"));
             out.add(item);
         }
         Map<String, Object> r = new LinkedHashMap<>();
+        r.put("total", total);
+        r.put("page", p);
         r.put("orders", out);
         return r;
     }
 
-    /** M4: 部门客户（scope 内客户按租赁次数排序，电话完整展示（催还/售后联系刚需），金额不展示） */
+    /** T4: 当日对账（选日 → 当日合计卡 + 按员工小计） */
+    public Map<String, Object> managerOrdersDaily(Long deptId, String date) {
+        requireManagerOrAdmin();
+        Long scopeRoot = resolveManagerScope(deptId);
+        String in = inList(deptTreeCache.collectWithSubtree(scopeRoot));
+        String d = (date == null || !date.matches("\\d{4}-\\d{2}-\\d{2}")) ? "CURDATE()" : "'" + date + "'";
+
+        Map<String, Object> sum = new LinkedHashMap<>();
+        sum.put("orders", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") AND cancelled = 0 AND DATE(rental_date) = " + d, Long.class));
+        sum.put("revenue", jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE dept_id IN (" + in + ") AND cancelled = 0 AND DATE(payment_date) = " + d,
+                java.math.BigDecimal.class));
+        sum.put("cancelled", jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE dept_id IN (" + in + ") AND cancelled = 1 AND DATE(rental_date) = " + d, Long.class));
+
+        List<Map<String, Object>> byStaff = jdbc.queryForList(
+                "SELECT u.id, u.nickname, u.username, COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev " +
+                        "FROM sys_user u " +
+                        "JOIN rental r ON r.user_id = u.id AND r.dept_id IN (" + in + ") AND r.cancelled = 0 AND DATE(r.rental_date) = " + d + " " +
+                        "LEFT JOIN payment p ON p.rental_id = r.rental_id AND p.cancelled = 0 " +
+                        "GROUP BY u.id, u.nickname, u.username ORDER BY rev DESC");
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("date", date);
+        r.put("summary", sum);
+        r.put("byStaff", byStaff);
+        return r;
+    }
+
+    /** 需求5: 经理兜底作废——本 scope + 未归还（不限天）+ 必填原因下拉；两表同事务置 1 + 审计 biz.cancel */
+    public Map<String, Object> managerCancelOrder(Long rentalId, String reason) {
+        requireManagerOrAdmin();
+        Long uid = currentUserId();
+        if (rentalId == null) throw new IllegalArgumentException("租赁单号不能为空");
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("请选择作废原因");
+        }
+        List<String> allowed = List.of("选错客户", "选错影片", "重复开单", "金额错误", "其他");
+        if (!allowed.contains(reason)) {
+            throw new IllegalArgumentException("作废原因无效");
+        }
+        Map<String, Object> row;
+        try {
+            row = jdbc.queryForMap(
+                    "SELECT rental_id, dept_id, return_date, cancelled FROM rental WHERE rental_id = ?", rentalId);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("租赁单不存在: " + rentalId);
+        }
+        // 范围校验：订单必须落在本人管辖 scope 内（admin 兜底不限）
+        if (!isAdmin()) {
+            List<Long> mine = deptTreeCache.collectWithSubtree(currentDeptId());
+            Object deptId = row.get("dept_id");
+            if (deptId == null || !mine.contains(((Number) deptId).longValue())) {
+                throw new SecurityException("该订单不在你的管辖范围内");
+            }
+        }
+        if (((Number) row.get("cancelled")).intValue() == 1) throw new IllegalArgumentException("该订单已是作废状态");
+        if (row.get("return_date") != null) throw new IllegalArgumentException("已归还订单不可作废");
+
+        String reasonFull = isAdmin() ? ("管理员作废：" + reason) : ("经理兜底作废：" + reason);
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int n;
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE rental SET cancelled = 1 WHERE rental_id = ? AND cancelled = 0")) {
+                    ps.setLong(1, rentalId);
+                    n = ps.executeUpdate();
+                }
+                if (n == 0) throw new IllegalArgumentException("订单状态已变化，请刷新后重试");
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE payment SET cancelled = 1 WHERE rental_id = ?")) {
+                    ps.setLong(1, rentalId);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO sys_audit_log (module, action, target_id, target_snapshot, operator_id, operator_username, client_ip, success, created_at) " +
+                                "VALUES ('biz', 'cancel', ?, ?, ?, ?, '127.0.0.1', 1, NOW())")) {
+                    ps.setString(1, String.valueOf(rentalId));
+                    ps.setString(2, "{\"rental_id\":" + rentalId + ",\"reason\":\"" + reasonFull + "\"}");
+                    ps.setLong(3, uid);
+                    ps.setString(4, usernameOf(uid));
+                    ps.executeUpdate();
+                }
+                conn.commit();
+            } catch (Exception e) {
+                try {
+                    conn.rollback();
+                } catch (Exception ignore) {
+                }
+                throw e;
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("managerCancelOrder fail", e);
+            throw new RuntimeException("作废失败: " + e.getMessage(), e);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("rental_id", rentalId);
+        r.put("cancelled", true);
+        r.put("reason", reasonFull);
+        return r;
+    }
+
+    /** T2: 下属对比（scope 的直属子部门三列对比：笔数/营收/客单价/超期数，时间口径同经营条） */
+    public Map<String, Object> managerSubordinateCompare(Long deptId, String period) {
+        requireManagerOrAdmin();
+        Long scopeRoot = resolveManagerScope(deptId);
+
+        String p = period == null ? "month" : period;
+        String dateCond;
+        switch (p) {
+            case "last" -> dateCond = "r.rental_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
+                    "AND r.rental_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)";
+            case "all" -> dateCond = "1 = 1";
+            default -> dateCond = "r.rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')";
+        }
+
+        // 直属子部门逐部门聚合（部门数 ≤ 5，N+1 可接受）
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, name FROM sys_dept WHERE parent_id = ? AND status = 'ACTIVE' ORDER BY id", scopeRoot);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Long childId = ((Number) row.get("id")).longValue();
+            List<Long> childDepts = deptTreeCache.collectWithSubtree(childId);
+            String cin = inList(childDepts);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("deptId", childId);
+            item.put("deptName", row.get("name"));
+            long n = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM rental r WHERE r.dept_id IN (" + cin + ") AND r.cancelled = 0 AND " + dateCond, Long.class);
+            java.math.BigDecimal rev = jdbc.queryForObject(
+                    "SELECT COALESCE(SUM(p.amount), 0) FROM payment p JOIN rental r ON p.rental_id = r.rental_id " +
+                            "WHERE p.dept_id IN (" + cin + ") AND p.cancelled = 0 AND " + dateCond.replace("r.rental_date", "p.payment_date"),
+                    java.math.BigDecimal.class);
+            long overdue = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM rental r WHERE r.dept_id IN (" + cin + ") AND r.return_date IS NULL AND r.cancelled = 0 " +
+                            "AND DATEDIFF(CURDATE(), DATE(r.rental_date)) > 7", Long.class);
+            item.put("rentals", n);
+            item.put("revenue", rev);
+            item.put("avgAmount", n > 0 ? Math.round(rev.doubleValue() / n * 100) / 100.0 : 0);
+            item.put("overdue", overdue);
+            out.add(item);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("scopeName", jdbc.queryForObject("SELECT name FROM sys_dept WHERE id = ?", String.class, scopeRoot));
+        r.put("scopeDeptId", scopeRoot);
+        r.put("period", p);
+        r.put("departments", out);
+        return r;
+    }
+
+    /** T3: 员工表现排行（名次/姓名/单量/营收/客单价/环比） */
+    public Map<String, Object> managerStaffRank(Long deptId, String period) {
+        requireManagerOrAdmin();
+        Long scopeRoot = resolveManagerScope(deptId);
+        String in = inList(deptTreeCache.collectWithSubtree(scopeRoot));
+
+        String p = period == null ? "month" : period;
+        String dateCond;
+        switch (p) {
+            case "last" -> dateCond = "r.rental_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
+                    "AND r.rental_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)";
+            case "all" -> dateCond = "1 = 1";
+            default -> dateCond = "r.rental_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')";
+        }
+        // 上月同期（环比）
+        String lastCond = "r.rental_date >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH) " +
+                "AND r.rental_date < DATE_ADD(DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 1 MONTH), INTERVAL DAY(CURDATE()) DAY)";
+
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT u.id, u.nickname, u.username, " +
+                        "COUNT(r.rental_id) AS n, COALESCE(SUM(p.amount), 0) AS rev, " +
+                        "COALESCE((SELECT COUNT(*) FROM rental r2 WHERE r2.user_id = u.id AND r2.dept_id IN (" + in + ") " +
+                        " AND r2.cancelled = 0 AND " + lastCond.replace("r.rental_date", "r2.rental_date") + "), 0) AS n_last " +
+                        "FROM sys_user u " +
+                        "JOIN (SELECT DISTINCT user_id FROM sys_user_dept WHERE dept_id IN (" + in + ")) ud ON ud.user_id = u.id " +
+                        "LEFT JOIN rental r ON r.user_id = u.id AND r.dept_id IN (" + in + ") AND r.cancelled = 0 AND " + dateCond + " " +
+                        "LEFT JOIN payment p ON p.rental_id = r.rental_id AND p.cancelled = 0 " +
+                        "GROUP BY u.id, u.nickname, u.username ORDER BY rev DESC, n DESC");
+        List<Map<String, Object>> out = new ArrayList<>();
+        int rank = 0;
+        for (Map<String, Object> row : rows) {
+            rank++;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("rank", rank);
+            item.put("userId", row.get("id"));
+            item.put("nickname", row.get("nickname"));
+            item.put("username", row.get("username"));
+            long n = ((Number) row.get("n")).longValue();
+            java.math.BigDecimal rev = (java.math.BigDecimal) row.get("rev");
+            item.put("rentals", n);
+            item.put("revenue", rev);
+            item.put("avgAmount", n > 0 ? Math.round(rev.doubleValue() / n * 100) / 100.0 : 0);
+            long nLast = ((Number) row.get("n_last")).longValue();
+            item.put("mom", nLast > 0 ? Math.round((n - nLast) * 1000.0 / nLast) / 10.0 : 0);
+            out.add(item);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("period", p);
+        r.put("staff", out);
+        return r;
+    }
+
+    /** T3: 员工明细弹窗（近 14 天日趋势 + 经手超期数） */
+    public Map<String, Object> managerStaffDetail(Long deptId, Long userId) {
+        requireManagerOrAdmin();
+        Long scopeRoot = resolveManagerScope(deptId);
+        String in = inList(deptTreeCache.collectWithSubtree(scopeRoot));
+        if (userId == null) throw new IllegalArgumentException("员工编号不能为空");
+        // 越权校验：该员工必须挂载在 scope 内
+        Integer inScope = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sys_user_dept WHERE user_id = ? AND dept_id IN (" + in + ")", Integer.class, userId);
+        if (inScope == null || inScope == 0) throw new SecurityException("该员工不在你的管辖范围内");
+
+        Map<String, Object> u = jdbc.queryForMap(
+                "SELECT id, username, nickname FROM sys_user WHERE id = ?", userId);
+        List<Map<String, Object>> trend = jdbc.queryForList(
+                "SELECT DATE(rental_date) AS d, COUNT(*) AS n FROM rental " +
+                        "WHERE user_id = ? AND dept_id IN (" + in + ") AND cancelled = 0 " +
+                        "AND rental_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY) GROUP BY DATE(rental_date) ORDER BY d",
+                userId);
+        long overdue = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE user_id = ? AND dept_id IN (" + in + ") " +
+                        "AND return_date IS NULL AND cancelled = 0 AND DATEDIFF(CURDATE(), DATE(rental_date)) > 7",
+                Long.class, userId);
+        long active = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE user_id = ? AND dept_id IN (" + in + ") " +
+                        "AND return_date IS NULL AND cancelled = 0 AND DATEDIFF(CURDATE(), DATE(rental_date)) <= 7",
+                Long.class, userId);
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("user", u);
+        r.put("trend14d", trend);
+        r.put("overdueCount", overdue);
+        r.put("activeCount", active);
+        return r;
+    }
+
+    /** T5: 部门客户（scope 内客户按租赁次数排序，电话完整展示（催还/售后联系刚需），金额不展示） */
     public Map<String, Object> managerCustomers(Long deptId, int page, int size) {
         requireManagerOrAdmin();
         Long scopeRoot = resolveManagerScope(deptId);
@@ -1188,6 +1539,128 @@ public class BizViewService {
         r.put("total", total);
         r.put("page", p);
         r.put("customers", out);
+        return r;
+    }
+
+    /** T5: 客户详情（scope 口径：标签/累计消费/常用分类/电话/最近租赁） */
+    public Map<String, Object> managerCustomerDetail(Long deptId, Long customerId) {
+        requireManagerOrAdmin();
+        Long scopeRoot = resolveManagerScope(deptId);
+        String in = inList(deptTreeCache.collectWithSubtree(scopeRoot));
+        if (customerId == null) throw new IllegalArgumentException("客户编号不能为空");
+
+        // scope 内是否有该客户租赁记录（无记录则越权）
+        Integer scoped = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM rental WHERE customer_id = ? AND dept_id IN (" + in + ") AND cancelled = 0",
+                Integer.class, customerId);
+        if (scoped == null || scoped == 0) throw new SecurityException("该客户不在你的管辖范围内");
+
+        Map<String, Object> c;
+        try {
+            c = jdbc.queryForMap(
+                    "SELECT c.customer_id, c.name, c.phone, ci.city FROM customer c " +
+                            "LEFT JOIN address a ON c.address_id = a.address_id LEFT JOIN city ci ON a.city_id = ci.city_id " +
+                            "WHERE c.customer_id = ?", customerId);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("客户不存在: " + customerId);
+        }
+
+        Map<String, Object> agg = jdbc.queryForMap(
+                "SELECT COUNT(*) AS total, COALESCE(SUM(p.amount), 0) AS spent, MAX(r.rental_date) AS last_date, " +
+                        "COALESCE(SUM(r.rental_date >= DATE_SUB(NOW(), INTERVAL 90 DAY)), 0) AS recent90 " +
+                        "FROM rental r LEFT JOIN payment p ON p.rental_id = r.rental_id AND p.cancelled = 0 " +
+                        "WHERE r.customer_id = ? AND r.cancelled = 0 AND r.dept_id IN (" + in + ")",
+                customerId);
+
+        List<Map<String, Object>> cats = jdbc.queryForList(
+                "SELECT c2.name, COUNT(r.rental_id) AS n FROM rental r " +
+                        "JOIN inventory i ON r.inventory_id = i.inventory_id " +
+                        "JOIN film_category fc ON fc.film_id = i.film_id JOIN category c2 ON c2.category_id = fc.category_id " +
+                        "WHERE r.customer_id = ? AND r.cancelled = 0 AND r.dept_id IN (" + in + ") " +
+                        "GROUP BY c2.category_id, c2.name ORDER BY n DESC LIMIT 3", customerId);
+        List<String> favCats = new ArrayList<>();
+        for (Map<String, Object> cr : cats) favCats.add(String.valueOf(cr.get("name")));
+
+        List<Map<String, Object>> recRows = jdbc.queryForList(
+                "SELECT r.rental_id, r.rental_date, r.return_date, r.cancelled, f.title " +
+                        "FROM rental r JOIN inventory i ON r.inventory_id = i.inventory_id JOIN film f ON i.film_id = f.film_id " +
+                        "WHERE r.customer_id = ? AND r.cancelled = 0 AND r.dept_id IN (" + in + ") " +
+                        "ORDER BY r.rental_date DESC LIMIT 5", customerId);
+        List<Map<String, Object>> recent = new ArrayList<>();
+        for (Map<String, Object> rr : recRows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("rental_id", rr.get("rental_id"));
+            item.put("film_title", rr.get("title"));
+            item.put("rental_date", rr.get("rental_date") == null ? "" : rr.get("rental_date").toString().substring(0, 10));
+            item.put("status", orderStatusOf(rr).get("status"));
+            recent.add(item);
+        }
+
+        long total = ((Number) agg.get("total")).longValue();
+        long recent90 = ((Number) agg.get("recent90")).longValue();
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("customer_id", c.get("customer_id"));
+        info.put("name", c.get("name"));
+        info.put("phone", c.get("phone"));
+        info.put("city", c.get("city") == null ? "" : c.get("city"));
+        info.put("tag", customerTag(total, recent90, toLdt(agg.get("last_date"))));
+        info.put("total_rentals", total);
+        info.put("total_spent", agg.get("spent"));
+        info.put("fav_categories", favCats);
+        info.put("last_date", agg.get("last_date") == null ? "" : agg.get("last_date").toString().substring(0, 10));
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("customer", info);
+        r.put("recent", recent);
+        return r;
+    }
+
+    /** T6: 影片目录（公司目录 + scope 热度标记，分页） */
+    public Map<String, Object> managerFilmsCatalog(Long deptId, String keyword, int page, int size) {
+        requireManagerOrAdmin();
+        Long scopeRoot = resolveManagerScope(deptId);
+        String in = inList(deptTreeCache.collectWithSubtree(scopeRoot));
+        String like = "%" + (keyword == null ? "" : keyword.trim()) + "%";
+        int p = Math.max(1, page);
+        int s = Math.min(Math.max(1, size), 100);
+        int offset = (p - 1) * s;
+
+        long total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM film f WHERE f.title LIKE ?", Long.class, like);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT f.film_id, f.title, f.release_year, f.rating, f.rental_rate, " +
+                        "(SELECT c.name FROM film_category fc JOIN category c ON fc.category_id = c.category_id " +
+                        " WHERE fc.film_id = f.film_id ORDER BY c.category_id LIMIT 1) AS category_name, " +
+                        "(SELECT COUNT(*) FROM inventory i WHERE i.film_id = f.film_id) AS total_stock, " +
+                        "(SELECT COUNT(*) FROM inventory i JOIN rental r ON r.inventory_id = i.inventory_id " +
+                        " WHERE i.film_id = f.film_id AND r.return_date IS NULL AND r.cancelled = 0 AND r.dept_id IN (" + in + ")) AS rented_out, " +
+                        "(SELECT COUNT(*) FROM inventory i JOIN rental r ON r.inventory_id = i.inventory_id " +
+                        " WHERE i.film_id = f.film_id AND r.cancelled = 0 AND r.dept_id IN (" + in + ") " +
+                        " AND r.rental_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)) AS flow30d " +
+                        "FROM film f WHERE f.title LIKE ? " +
+                        "ORDER BY f.film_id DESC LIMIT ? OFFSET ?", like, s, offset);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("film_id", row.get("film_id"));
+            item.put("title", row.get("title"));
+            item.put("release_year", row.get("release_year"));
+            item.put("category", row.get("category_name"));
+            item.put("rating", row.get("rating"));
+            item.put("rental_rate", row.get("rental_rate"));
+            long stock = ((Number) row.get("total_stock")).longValue();
+            long rented = ((Number) row.get("rented_out")).longValue();
+            long flow = ((Number) row.get("flow30d")).longValue();
+            item.put("stock", stock);
+            item.put("available", Math.max(0, stock - rented));
+            item.put("flow30d", flow);
+            item.put("hot", flow >= stock * 4 && stock > 0);
+            out.add(item);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("total", total);
+        r.put("page", p);
+        r.put("films", out);
         return r;
     }
 

@@ -247,9 +247,125 @@ public class BizViewController {
     @GetMapping("/manager/orders")
     public R<Map<String, Object>> managerOrders(
             @RequestParam(required = false) Long deptId,
-            @RequestParam(defaultValue = "20") int limit) {
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String date) {
         try {
-            return R.ok(bizViewService.managerOrders(deptId, limit));
+            return R.ok(bizViewService.managerOrders(deptId, page, size, status, date));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** T4: 当日对账（选日 → 当日合计卡 + 按员工小计） */
+    @GetMapping("/manager/orders/daily")
+    public R<Map<String, Object>> managerOrdersDaily(
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(required = false) String date) {
+        try {
+            return R.ok(bizViewService.managerOrdersDaily(deptId, date));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** 需求5: 经理兜底作废（本 scope + 未归还 + 必填原因；审计 biz.cancel 在服务内同事务写入） */
+    @PutMapping("/manager/orders/{rentalId}/cancel")
+    public R<Map<String, Object>> managerCancelOrder(
+            @PathVariable Long rentalId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        try {
+            return R.ok(bizViewService.managerCancelOrder(rentalId,
+                    body == null ? null : (String) body.get("reason")));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** T2: 下属对比（大区→分公司 / 分公司→销售部；销售部 scope 无子部门返回空列表） */
+    @GetMapping("/manager/subordinate-compare")
+    public R<Map<String, Object>> managerSubordinateCompare(
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(required = false) String period) {
+        try {
+            return R.ok(bizViewService.managerSubordinateCompare(deptId, period));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** T3: 员工表现排行（名次/姓名/单量/营收/客单价/环比） */
+    @GetMapping("/manager/staff-rank")
+    public R<Map<String, Object>> managerStaffRank(
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(required = false) String period) {
+        try {
+            return R.ok(bizViewService.managerStaffRank(deptId, period));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** T3: 员工明细弹窗（日趋势 + 经手超期数） */
+    @GetMapping("/manager/staff/{userId}/detail")
+    public R<Map<String, Object>> managerStaffDetail(
+            @RequestParam(required = false) Long deptId,
+            @PathVariable Long userId) {
+        try {
+            return R.ok(bizViewService.managerStaffDetail(deptId, userId));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** T5: 客户详情（scope 口径） */
+    @GetMapping("/manager/customers/{customerId}/detail")
+    public R<Map<String, Object>> managerCustomerDetail(
+            @RequestParam(required = false) Long deptId,
+            @PathVariable Long customerId) {
+        try {
+            return R.ok(bizViewService.managerCustomerDetail(deptId, customerId));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** T6: 影片目录（公司目录 + scope 热销标记） */
+    @GetMapping("/manager/films/catalog")
+    public R<Map<String, Object>> managerFilmsCatalog(
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        try {
+            return R.ok(bizViewService.managerFilmsCatalog(deptId, keyword, page, size));
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        } catch (Exception e) {
+            return R.fail(e.getMessage());
+        }
+    }
+
+    /** T6: 影片卡片 */
+    @GetMapping("/manager/films/{filmId}/card")
+    public R<Map<String, Object>> managerFilmCard(@PathVariable Long filmId) {
+        try {
+            return R.ok(bizViewService.managerFilmCard(filmId));
         } catch (IllegalArgumentException | SecurityException e) {
             return R.forbidden(e.getMessage());
         } catch (Exception e) {

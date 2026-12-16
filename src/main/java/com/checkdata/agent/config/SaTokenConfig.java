@@ -126,6 +126,12 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 return;
             }
         }
+        // 经理：/data/biz/manager/** 写操作放行（作废兜底），scope 边界在 Service 层校验
+        if (StpUtil.getRoleList().contains("manager")) {
+            if (uri.startsWith("/data/biz/manager/")) {
+                return;
+            }
+        }
         StpUtil.checkRole("admin");
     }
 
