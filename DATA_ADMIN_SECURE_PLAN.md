@@ -502,7 +502,8 @@ Step 7: 补 S 级（已有 sys_*）的审计 + 脱敏 + 数据权限  ← 最后
 | 项 | 改动 |
 |----|------|
 | SaTokenConfig | /data/** 查询登录放行；/data/*/export 仅 admin |
-| TableQueryService | 读取 sys_data_table_permission（ole_code, table_name, can_query, can_export）缓存校验 |
+| TableQueryService | 读取 sys_data_table_permission（
+ole_code, table_name, can_query, can_export）缓存校验 |
 | 前端 data.html | 导出按钮 -if="canExport"（后端按角色返回） |
 | JdbcTemplate 修复 | 原来注入了 PostgreSQL 的 JdbcTemplate 导致所有表白名单 skip，修正为 MySQL 的 |
 
@@ -511,7 +512,8 @@ Step 7: 补 S 级（已有 sys_*）的审计 + 脱敏 + 数据权限  ← 最后
 - ❌ 业务数据表目前只有**查询**能力，没有 CRUD
 - ❌ 没有**字段级**敏感权限（整表放行后所有列裸奔）
 - ❌ 没有 Excel **导入导出**
-- ❌ 前端 data.html 导航栏 bug（data.js 调 enderHeader 方式错了，Phase 6 已修）
+- ❌ 前端 data.html 导航栏 bug（data.js 调 
+enderHeader 方式错了，Phase 6 已修）
 
 ---
 
@@ -808,7 +810,74 @@ Commit 4（Excel 导入导出）:
 
 ---
 
-## 十四、全局状态速查表（到 Phase 7 为止）
+## 十四、Phase 7 — 业务数据增强（CRUD + 敏感字段 + Excel） ✅ 已完成
+
+> 完成时间：2026-12-16
+> Commits：fa6a83b / d537740 / 77d2bf4
+
+### 完成内容
+
+| 项 | 改动 |
+|----|------|
+| 后端 CRUD | TableQueryService.insertRow / updateRow / deleteRow，带表名白名单 + 字段白名单 + 主键跳过 |
+| 路由守卫 | SaTokenConfig：POST/PUT/DELETE /data/** 强制 admin；export-excel 加入 requireAdminOnWrite |
+| 敏感字段脱敏 | SENSITIVE_COLUMNS 硬编码映射（email→a***@*** / amount→****），非 admin 自动脱敏 |
+| Excel 导出 | POI SXSSF 流式写 .xlsx，上限 50 万行，admin-only |
+| Excel 导入 | POI XSSF 读 .xlsx，列名严格校验 schema，分批 INSERT |
+| GlobalExceptionHandler | 强制 `produces = "application/json"` 防止 HttpMediaTypeNotAcceptableException 死循环 |
+
+---
+
+## 十五、Phase 8 — 业务数据入口解锁 + 完整端到端验证 ✅ 已完成
+
+> 完成时间：2026-12-16
+> Commit：38d545d（merge） / 646308c（feat）
+
+### 目标解决的问题
+
+业务人员（analyst/employee）登录后**无法进入 data.html 业务数据模块**——前端守卫锁死非 admin 用户，导致 Phase 7 实现的脱敏查询能力前端无法使用。
+
+### 根因
+
+| # | 根因 | 位置 | 修复 |
+|---|------|------|------|
+| 1 | 前端 `data.js` `onMounted` 调用 `DA.requireAdmin()`，非 admin 直接跳首页 | `js/data.js:325` | 改为 `DA.requireAuth()`，保留 `isAdmin` 变量控制按钮显隐 |
+| 2 | 导航栏 data.html 入口被 `if (isAdminUser)` 包裹，非 admin 看不到 | `js/common.js` | 移出 admin 判断块，对所有登录用户可见 |
+| 3 | Spring Boot 3 PathPatternParser 不允许 `/**` 后有路径片段，SaInterceptor 初始化失败，所有静态资源 400 | `SaTokenConfig.java` | 删除非法 pattern `/data/**/export`，合并进 `requireAdminOnWrite` 用 `uri.contains("/export")` 判断 |
+
+### 端到端验证清单（Phase 8 全部通过）
+
+| # | 场景 | 预期 | 实测 |
+|:-:|------|------|------|
+| 1 | analyst_test 登录 → 访问 /data.html | 可进入，看数据看板 | ✅ 200 |
+| 2 | mgr_test 登录 → 看 payment.amount | 脱敏 **** | ✅ **** |
+| 3 | analyst_test 导出 CSV | 403 被拦截 | ✅ 403 |
+| 4 | analyst_test POST /data/language/rows | 403 被拦截 | ✅ 403 |
+| 5 | admin 导出 CSV | 下载完整值 | ✅ 61KB |
+| 6 | admin 导出 Excel | 下载完整值 | ✅ 31KB |
+| 7 | admin POST language | 新增成功 language_id=8 | ✅ 200 |
+| 8 | admin PUT language/8 | 更新成功 name=P8Updated | ✅ 200 |
+| 9 | admin DELETE language/8 | 删除成功 | ✅ 200 |
+
+### 权限分层确认（Phase 8 完成后最终态）
+
+| 操作 | admin | manager | analyst/employee | 匿名 |
+|------|:-----:|:-------:|:---------------:|:----:|
+| GET  /data/tables | ✅ 全表 | ✅ 按 can_query | ✅ 按 can_query | ❌ 401 |
+| GET  /data/{t}/schema | ✅ 含敏感标 | ✅ | ✅ | ❌ 401 |
+| GET  /data/{t}/rows | ✅ 完整值 | ✅ 敏感列脱敏 | ✅ 敏感列脱敏 | ❌ 401 |
+| POST /data/{t}/rows | ✅ | ❌ 403 | ❌ 403 | ❌ 403 |
+| PUT  /data/{t}/rows/{pk} | ✅ | ❌ 403 | ❌ 403 | ❌ 403 |
+| DELETE /data/{t}/rows/{pk} | ✅ | ❌ 403 | ❌ 403 | ❌ 403 |
+| GET  /data/{t}/export | ✅ 完整值 | ❌ 403 | ❌ 403 | ❌ 403 |
+| GET  /data/{t}/export-excel | ✅ 完整值 | ❌ 403 | ❌ 403 | ❌ 403 |
+| POST /data/{t}/import-excel | ✅ | ❌ 403 | ❌ 403 | ❌ 403 |
+| 前端 data.html 入口 | ✅ | ✅ | ✅ | ❌ 跳登录 |
+| 前端增删改/导入/导出按钮 | ✅ 全部 | ❌ 隐藏 | ❌ 隐藏 | — |
+
+---
+
+## 十六、全局状态速查表（到 Phase 8 为止）
 
 | Phase | 内容 | 状态 |
 |:-----:|------|:----:|
@@ -818,5 +887,5 @@ Commit 4（Excel 导入导出）:
 | 4 | 业务数据表后台（data.html/data.js/data.css 左右两栏 + 15 表白名单） | ✅ |
 | 5 | 数据表权限分层（sys_data_table_permission + SaTokenConfig export admin + JdbcTemplate 修复） | ✅ |
 | 6 | Bug 修复（会话隔离双根因 + data.html 统一布局 + renderHeader 调用方式） | ✅ |
-| **7** | **业务数据增强（CRUD + 敏感字段 + Excel）** | **📋 计划书已写入** |
-
+| 7 | 业务数据增强（CRUD + 敏感字段脱敏 + POI Excel 导入导出） | ✅ |
+| **8** | **业务数据入口解锁（前端 requireAdmin→requireAuth + SaTokenConfig PathPatternParser 修复）+ 完整端到端验证** | **✅** |
