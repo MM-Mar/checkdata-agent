@@ -135,10 +135,10 @@ if other:
 else:
     print("   (hz_sales 无超期单，跳过他人越权用例)")
 
-# 清理通用写入测试残留（无对应 payment 的 rental 会破坏 1:1 一致性）
+# 清理本测试产生的开单/写入残留（种子数据 rental_id ≤ 31649，测试行都 > 31649）
 import subprocess
 subprocess.run(["mysql", "-h127.0.0.1", "-uroot", "-proot", "checkdata_agent", "-e",
-                "DELETE FROM rental WHERE rental_id > 16049 AND rental_id NOT IN (SELECT rental_id FROM payment)"],
+                "DELETE FROM payment WHERE rental_id > 31649; DELETE FROM rental WHERE rental_id > 31649"],
                capture_output=True, text=True)
 
 print("\n== 审计 ==")
