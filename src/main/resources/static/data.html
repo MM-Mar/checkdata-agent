@@ -81,7 +81,7 @@
                                 <div v-for="(c, i) in overview.topCustomers" :key="c.first_name + c.last_name" class="da-rank-row">
                                     <span class="da-rank-num" :class="'rank-'+(i+1)">{{ i+1 }}</span>
                                     <span class="da-rank-name">{{ c.first_name }} {{ c.last_name }}</span>
-                                    <span class="da-rank-count"><i class="fas fa-coins"></i> $ {{ formatMoney(c.total_spent) }}</span>
+                                    <span class="da-rank-count"><i class="fas fa-coins"></i> $ {{ formatMoney(c.total_spent) }}<span class="da-rank-sub"> · {{ c.rental_count }} 次</span></span>
                                 </div>
                             </div>
                             <div v-else class="da-panel-empty"><i class="fas fa-inbox"></i> 暂无数据</div>
@@ -91,13 +91,22 @@
 
                 <section class="da-db-row">
                     <div class="da-panel da-panel-chart">
-                        <div class="da-panel-title"><i class="fas fa-chart-bar"></i> 租赁月度趋势</div>
+                        <div class="da-panel-title">
+                            <i class="fas fa-chart-bar"></i> 租赁月度趋势
+                            <span class="da-chart-legend">
+                                <span class="da-legend-item"><span class="da-legend-dot da-legend-rental"></span>租赁笔数</span>
+                                <span class="da-legend-item"><span class="da-legend-dot da-legend-rev"></span>营收</span>
+                            </span>
+                        </div>
                         <div class="da-panel-body">
                             <div v-if="overview.trendMonthly && overview.trendMonthly.length" class="da-bar-chart">
                                 <div v-for="(d, i) in overview.trendMonthly" :key="d.day + i" class="da-bar-col">
                                     <div class="da-bar-stack">
-                                        <div class="da-bar-fill" :style="{ height: barHeight(d.rentals) + '%' }">
+                                        <div class="da-bar-fill da-bar-fill-rental" :style="{ height: barHeight(d.rentals) + '%' }">
                                             <span class="da-bar-tooltip">{{ d.day }}<br>租赁: {{ d.rentals }}<br>营收: ${{ formatMoney(d.revenue) }}</span>
+                                        </div>
+                                        <div class="da-bar-fill da-bar-fill-rev" :style="{ height: barHeightRev(d.revenue) + '%' }">
+                                            <span class="da-bar-tooltip">{{ d.day }}<br>营收: ${{ formatMoney(d.revenue) }}</span>
                                         </div>
                                     </div>
                                     <div class="da-bar-label">{{ d.day }}</div>
@@ -159,18 +168,21 @@
             <div class="da-manage-sidebar">
                 <div class="da-manage-side-title"><i class="fas fa-database"></i> 业务数据表</div>
                 <div class="da-manage-side-hint">门店维度见组织架构（部门树）</div>
-                <div v-for="t in tables" :key="t.name" class="da-manage-table-item"
-                    :class="{ active: selectedTable===t.name }" @click="selectTable(t.name)">
-                    <i class="fas fa-table"></i>
-                    <div class="da-manage-table-info">
-                        <div class="da-manage-table-label">{{ t.label }}</div>
-                        <div class="da-manage-table-sub">
-                            <template v-if="t.totalRows && t.rows !== t.totalRows">可见 {{ t.rows }} / 全量 {{ t.totalRows }} 条</template>
-                            <template v-else>{{ t.rows }} 条</template>
-                            · {{ t.columns }} 列
+                <template v-for="g in groupedTables" :key="g.name">
+                    <div class="da-manage-group-title">{{ g.name }}</div>
+                    <div v-for="t in g.items" :key="t.name" class="da-manage-table-item"
+                        :class="{ active: selectedTable===t.name }" @click="selectTable(t.name)">
+                        <i class="fas fa-table"></i>
+                        <div class="da-manage-table-info">
+                            <div class="da-manage-table-label">{{ t.label }}</div>
+                            <div class="da-manage-table-sub">
+                                <template v-if="t.totalRows && t.rows !== t.totalRows">可见 {{ t.rows }} / 全量 {{ t.totalRows }} 条</template>
+                                <template v-else>{{ t.rows }} 条</template>
+                                · {{ t.columns }} 列
+                            </div>
                         </div>
                     </div>
-                </div>
+                </template>
             </div>
 
             <div class="da-manage-content">
@@ -246,6 +258,25 @@
             </div>
         </div>
 
+        <div v-if="importResult" class="da-modal-mask" @click.self="importResult=null">
+            <div class="da-modal da-modal-sm">
+                <div class="da-modal-header">
+                    <h3><i class="fas fa-file-import"></i> 导入结果 · {{ importResult.table }}</h3>
+                    <button class="da-modal-close" @click="importResult=null"><i class="fas fa-xmark"></i></button>
+                </div>
+                <div class="da-modal-body">
+                    <p class="da-confirm-msg">成功 {{ importResult.success }} 条 · 失败 {{ importResult.fail }} 条</p>
+                    <ul v-if="importResult.errors && importResult.errors.length" class="da-import-errors">
+                        <li v-for="(e, i) in importResult.errors.slice(0, 3)" :key="i">{{ e }}</li>
+                        <li v-if="importResult.errors.length > 3">…共 {{ importResult.errors.length }} 条错误</li>
+                    </ul>
+                </div>
+                <div class="da-modal-footer">
+                    <button class="da-btn da-btn-primary" @click="importResult=null">知道了</button>
+                </div>
+            </div>
+        </div>
+
         <div v-if="confirmVisible" class="da-modal-mask" @click.self="confirmCancel">
             <div class="da-modal da-modal-sm">
                 <div class="da-modal-header">
@@ -274,7 +305,15 @@
                             <span v-if="!col.nullable" class="da-form-req">*</span>{{ col.label || col.name }}
                             <span v-if="col.sensitive" class="da-form-lock"><i class="fas fa-shield-halved"></i></span>
                         </label>
-                        <input v-if="col.displayHint === 'datetime'" type="datetime-local" v-model="formData[col.name]" class="da-form-input" />
+                        <select v-if="col.name === 'dept_id'" v-model="formData[col.name]" class="da-form-input">
+                            <option value="">请选择所属部门</option>
+                            <option v-for="d in scopeRefs.depts" :key="d.id" :value="String(d.id)">{{ d.name }}（{{ d.id }}）</option>
+                        </select>
+                        <select v-else-if="col.name === 'user_id'" v-model="formData[col.name]" class="da-form-input">
+                            <option value="">请选择操作人</option>
+                            <option v-for="u in scopeRefs.users" :key="u.id" :value="String(u.id)">{{ u.nickname || u.username }}（{{ u.id }}）</option>
+                        </select>
+                        <input v-else-if="col.displayHint === 'datetime'" type="datetime-local" v-model="formData[col.name]" class="da-form-input" />
                         <input v-else-if="col.displayHint === 'date'" type="date" v-model="formData[col.name]" class="da-form-input" />
                         <input v-else-if="col.displayHint === 'badge' || col.typeName === 'BOOLEAN'" type="checkbox" v-model="formData[col.name]" class="da-form-check" />
                         <input v-else-if="col.displayHint === 'number' || col.displayHint === 'decimal' || col.displayHint === 'currency'" type="number" v-model="formData[col.name]" class="da-form-input"

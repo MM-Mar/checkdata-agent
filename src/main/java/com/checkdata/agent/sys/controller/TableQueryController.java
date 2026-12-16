@@ -156,6 +156,15 @@ public class TableQueryController {
     public R<Map<String, Object>> overview() {
         return R.ok(tableQueryService.getOverview());
     }
+
+    @GetMapping("/refs/scope")
+    public R<Map<String, Object>> scopeRefs() {
+        try {
+            return R.ok(tableQueryService.getScopeRefs());
+        } catch (IllegalArgumentException | SecurityException e) {
+            return R.forbidden(e.getMessage());
+        }
+    }
     @PostMapping("/{table}/import-csv")
     @AuditLog(module = "data", action = "import")
     public R<Map<String, Object>> importCsv(

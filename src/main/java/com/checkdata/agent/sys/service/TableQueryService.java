@@ -13,6 +13,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -854,6 +855,25 @@ public class TableQueryService {
         }
     }
 
+    /**
+     * 编辑表单 dept_id/user_id 下拉选项（仅 admin）：真实部门与用户，保证写入值合法。
+     */
+    public Map<String, Object> getScopeRefs() {
+        requireAdmin();
+        Map<String, Object> r = new LinkedHashMap<>();
+        try {
+            r.put("depts", jdbc.queryForList("SELECT id, name, parent_id FROM sys_dept WHERE status='ACTIVE' ORDER BY parent_id, id"));
+        } catch (Exception e) {
+            r.put("depts", List.of());
+        }
+        try {
+            r.put("users", jdbc.queryForList("SELECT id, username, nickname FROM sys_user ORDER BY id"));
+        } catch (Exception e) {
+            r.put("users", List.of());
+        }
+        return r;
+    }
+
     private static final Set<String> NON_EDITABLE_COLUMNS = Set.of("last_update", "create_date", "last_updated", "created_at", "updated_at");
 
     private String computeDisplayHint(String typeName, String colName) {
@@ -994,8 +1014,13 @@ public class TableQueryService {
         requireAdmin();
         ColumnInfo pk = pkColumn(table);
         if (pk == null) throw new IllegalArgumentException("table has no primary key");
-        int n = jdbc.update("DELETE FROM " + table + " WHERE " + pk.getName() + " = ?", pkValue);
-        if (n == 0) throw new IllegalArgumentException("row not found: " + pk.getName() + "=" + pkValue);
+        try {
+            int n = jdbc.update("DELETE FROM " + table + " WHERE " + pk.getName() + " = ?", pkValue);
+            if (n == 0) throw new IllegalArgumentException("row not found: " + pk.getName() + "=" + pkValue);
+        } catch (DataIntegrityViolationException e) {
+            // 外键被引用：不再透传数据库原生错误
+            throw new IllegalArgumentException("该记录存在关联数据（租赁/支付/库存等引用），请先处理关联记录后再删除");
+        }
     }
 
     public Map<String, Object> importCsv(String table, byte[] csvBytes) {

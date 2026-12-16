@@ -50,6 +50,16 @@ createApp({
             overview.value.trendMonthly.forEach(d => { const v = Number(d.rentals); if (v > max) max = v; });
             return max;
         });
+        const revMax = computed(() => {
+            if (!overview.value || !overview.value.trendMonthly) return 1;
+            let max = 1;
+            overview.value.trendMonthly.forEach(d => { const v = Number(d.revenue); if (v > max) max = v; });
+            return max;
+        });
+        const barHeightRev = (v) => {
+            if (!v || !revMax.value) return 2;
+            return Math.max(2, (Number(v) / revMax.value) * 100);
+        };
         const ratingMax = computed(() => {
             if (!overview.value || !overview.value.ratingDistribution) return 1;
             let max = 1;
@@ -87,6 +97,7 @@ createApp({
                                 first_name: parts[0] || '',
                                 last_name: parts.slice(1).join(' ') || '',
                                 total_spent: x.total_spent != null ? x.total_spent : (x.rentals || 0),
+                                rental_count: x.rentals != null ? Number(x.rentals) : 0,
                             };
                         }),
                         activeStats: d.activeStats ? {
@@ -325,6 +336,8 @@ createApp({
             } catch (e) { DA.toast(e.message || '导出失败', 'error'); }
         };
 
+        const importResult = ref(null);
+
         const importExcel = async () => {
             if (!isAdmin.value) { DA.toast('仅管理员可导入', 'error'); return; }
             const input = document.createElement('input');
@@ -343,15 +356,45 @@ createApp({
                         body: form
                     });
                     const data = await resp.json();
-                    if (resp.ok && data.success) {
-                        DA.toast(`导入成功: ${data.data.success} 条${data.data.fail > 0 ? `, 失败 ${data.data.fail} 条` : ''}`, 'success');
+                    // R 包装：code===200 才算成功（此前误判 data.success 恒为 undefined，导入永远提示失败）
+                    if (resp.ok && data && data.code === 200) {
+                        const res = data.data || {};
+                        importResult.value = {
+                            table: currentTableLabel.value,
+                            success: res.success || 0,
+                            fail: res.fail || 0,
+                            errors: res.errors || [],
+                        };
+                        if (res.fail > 0) DA.toast(`导入完成：成功 ${res.success} 条，失败 ${res.fail} 条`, 'error');
+                        else DA.toast(`导入成功 ${res.success} 条`, 'success');
                         loadRows();
                     } else {
-                        DA.toast(data.msg || '导入失败', 'error');
+                        DA.toast((data && data.msg) || '导入失败', 'error');
                     }
                 } catch (e) { DA.toast(e.message || '导入失败', 'error'); }
             };
             input.click();
+        };
+
+        // ===== 表分组（侧边栏） =====
+        const TABLE_GROUPS = [
+            { name: '交易数据', tables: ['payment', 'rental'] },
+            { name: '主数据', tables: ['customer', 'film', 'actor', 'address', 'category', 'city', 'country', 'language', 'inventory', 'film_text'] },
+            { name: '关联表', tables: ['film_actor', 'film_category'] },
+        ];
+        const groupedTables = computed(() => TABLE_GROUPS
+            .map(g => ({ name: g.name, items: tables.value.filter(t => g.tables.includes(t.name)) }))
+            .filter(g => g.items.length > 0));
+
+        // ===== 编辑表单下拉（dept_id / user_id） =====
+        const scopeRefs = ref({ depts: [], users: [] });
+        const loadScopeRefs = async () => {
+            try {
+                const r = await DA.apiGet('/data/refs/scope');
+                if (r && r.code === 200) {
+                    scopeRefs.value = { depts: r.data.depts || [], users: r.data.users || [] };
+                }
+            } catch (e) { console.error('refs fail', e); }
         };
 
         // ===== INIT =====
@@ -366,6 +409,7 @@ createApp({
             isAdmin.value = DA.isAdmin(user);
             isEmployee.value = !isAdmin.value && Array.isArray(user.roles)
                 && user.roles.some(r => r && r.code === 'employee');
+            if (isAdmin.value) loadScopeRefs();
             await loadOverview();
             await loadTables();
         });
@@ -373,15 +417,16 @@ createApp({
         return {
             activeTab, loading, overview, isAdmin, isEmployee,
             metricCards, formatMoney, formatNum, formatShortDate,
-            barHeight, trendMax, distWidth, ratingMax, ratingColor,
+            barHeight, barHeightRev, revMax, trendMax, distWidth, ratingMax, ratingColor,
             circumference, activeStats, ringOffset,
             loadOverview, refreshAll: loadOverview,
-            tables, selectedTable, columns, rows, total, managePage, pageSize,
+            tables, groupedTables, selectedTable, columns, rows, total, managePage, pageSize,
             manageKeyword, loadingRows, currentTableInfo, currentTableLabel,
             editableColumns, totalPages, pageNumbers,
             loadManage, selectTable, loadSchema, loadRows, goPage, maskVal,
             showModal, editingPk, formData, saving, openEdit, confirmDelete, saveRow, exportCsv, exportExcel, importExcel, formatDateForInput,
-            confirmVisible, confirmMsg, confirmOk, confirmCancel
+            confirmVisible, confirmMsg, confirmOk, confirmCancel,
+            scopeRefs, importResult
         };
     }
 }).mount('#da-data-app');
