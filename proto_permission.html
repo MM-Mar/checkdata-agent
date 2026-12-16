@@ -198,6 +198,8 @@ table.biz tr:hover td{background:#fafafa}
 .scope-bar .sb-sel:focus{outline:none;border-color:#6366f1}
 .scope-bar .sb-hint{color:#6b7280;font-size:11px;margin-left:8px}
 .side-market{background:#fef3c7;border-right:3px solid #f59e0b}
+
+.lock-chip{display:inline-block;background:#fef3c7;color:#92400e;padding:4px 10px;border-radius:6px;font-size:12px;font-family:monospace;border:1px solid #fbbf24;margin-left:4px}
 </style>
 </head>
 <body>
@@ -308,9 +310,18 @@ const ROLE = {
     roleCode: 'manager', dataScope: 'DEPT_AND_SUB',
     deptIds: [201], deptScopeLabel: '华东大区',
     scopeLevels: [
-      { label: '华东大区（含 3 分公司 · 9 部门）', rootId: 201, customers: 238, rentals: 6421, revenue: 27078, staff: 12 },
-      { label: '上海分公司（含 3 部门）', rootId: 210, customers: 86, rentals: 2358, revenue: 9971, staff: 5 },
-      { label: '上海销售部（单部门）', rootId: 211, customers: 34, rentals: 921, revenue: 3890, staff: 2 }
+      { label: '华东大区（含 3 分公司 · 9 部门）', rootId: 201, customers: 238, rentals: 6421, revenue: 27078, staff: 12,
+        trends: [42,38,55,61,48,72,85,90,78,95,110,105,118,125],
+        hot: [['BUCKET BROTHERHOOD','Action',18,'$89.82'],['ROCKETEER MOTHER','Comedy',16,'$79.84'],['FORWARD TEMPLE','Drama',15,'$44.85'],['GRIT CLOCKWORK','Sports',14,'$41.86'],['JUGGLER HARDLY','Animation',12,'$11.88']],
+        staff: [{name:'mgr_test',role:'华东大区主管',rentals:847,revenue:3722},{name:'sh_sales',role:'上海销售员',rentals:612,revenue:2688},{name:'hz_sales',role:'杭州销售员',rentals:543,revenue:2341},{name:'nj_sales',role:'南京销售员',rentals:412,revenue:1738},{name:'gz_sales',role:'广州销售员',rentals:315,revenue:1994},{name:'sh_service',role:'上海售后',rentals:298,revenue:1256},{name:'hz_service',role:'杭州售后',rentals:276,revenue:1158},{name:'sh_market',role:'上海市场',rentals:234,revenue:987},{name:'hz_market',role:'杭州市场',rentals:212,revenue:894},{name:'nj_sales',role:'南京销售员',rentals:189,revenue:796},{name:'nj_service',role:'南京售后',rentals:167,revenue:703},{name:'nj_market',role:'南京市场',rentals:134,revenue:562}] },
+      { label: '上海分公司（含 3 部门）', rootId: 210, customers: 86, rentals: 2358, revenue: 9971, staff: 5,
+        trends: [18,15,22,25,20,30,35,38,33,40,45,42,48,52],
+        hot: [['BUCKET BROTHERHOOD','Action',8,'$39.92'],['ROCKETEER MOTHER','Comedy',7,'$34.93'],['FORWARD TEMPLE','Drama',6,'$17.94'],['GRIT CLOCKWORK','Sports',5,'$14.95'],['JUGGLER HARDLY','Animation',4,'$3.96']],
+        staff: [{name:'sh_sales',role:'上海销售员',rentals:612,revenue:2688},{name:'sh_service',role:'上海售后',rentals:298,revenue:1256},{name:'sh_market',role:'上海市场',rentals:234,revenue:987},{name:'mgr_test',role:'华东大区主管',rentals:188,revenue:892},{name:'hz_sales',role:'杭州销售员(跨区)',rentals:145,revenue:652}] },
+      { label: '上海销售部（单部门）', rootId: 211, customers: 34, rentals: 921, revenue: 3890, staff: 2,
+        trends: [8,6,10,12,9,14,17,18,16,19,22,20,23,25],
+        hot: [['BUCKET BROTHERHOOD','Action',4,'$19.96'],['ROCKETEER MOTHER','Comedy',3,'$14.97'],['FORWARD TEMPLE','Drama',3,'$8.97'],['GRIT CLOCKWORK','Sports',2,'$5.98'],['JUGGLER HARDLY','Animation',1,'$0.99']],
+        staff: [{name:'sh_sales',role:'上海销售员',rentals:612,revenue:2688},{name:'mgr_test',role:'主管(兼)',rentals:188,revenue:892}] }
     ],
     scopeSelIdx: 0,
     canExport: false, canCrud: false, brand: '📈 部门经营视图',
@@ -692,7 +703,7 @@ function mgrKpi() {
   const curScope = ROLE.manager.scopeLevels[ROLE.manager.scopeSelIdx];
   let h = '<div class="mgr-header">';
   h += '<div class="mh-left"><span style="font-size:32px">🏢</span><div><div class="mh-dept">' + curScope.label + '</div>';
-  h += '<div style="font-size:11px;color:#b45309;margin-top:3px">DEPT_AND_SUB 视角 · 数据来自 subtree dept_id IN (' + curScope.rootId + ' 的所有子节点)</div></div></div>';
+  h += '<div style="font-size:11px;color:#b45309;margin-top:3px">DEPT_AND_SUB 视角 · dept_id IN (' + deptSubtree(curScope.rootId).join(',') + ') · 共 ' + (deptSubtree(curScope.rootId).length - 1) + ' 个部门</div></div></div>';
   h += '<span class="mh-period">📅 2026年12月 · 本月至今</span></div>';
   h += '<div class="mgr-kpi-row">';
   h += '<div class="mgr-kpi mk1"><div class="mk-label">🎟️ 租赁数</div><div class="mk-val">' + curScope.rentals.toLocaleString() + '</div><div class="mk-trend up">↑ 12.3% 环比</div></div>';
@@ -704,10 +715,11 @@ function mgrKpi() {
   return h;
 }
 function mgrTrend() {
+  const curScope = ROLE.manager.scopeLevels[ROLE.manager.scopeSelIdx];
   let h = mgrKpi();
   h += '<div class="anlay-card" style="margin-top:16px">';
-  h += '<div class="anlay-card-title">📈 本部门租赁趋势（近 14 天）<select><option>租赁数</option><option>营收</option></select></div>';
-  const days = [42,38,55,61,48,72,85,90,78,95,110,105,118,125];
+  h += '<div class="anlay-card-title">📈 ' + curScope.label + ' · 租赁趋势（近 14 天）<select><option>租赁数</option><option>营收</option></select></div>';
+  const days = curScope.trends;
   const max = Math.max(...days);
   h += '<div class="line-chart">';
   days.forEach((v) => { h += '<div class="line-col" data-val="' + v + '" style="height:' + (v/max*100) + '%"></div>'; });
@@ -718,15 +730,12 @@ function mgrTrend() {
 }
 
 function mgrHot() {
-  let h = '<div class="mgr-section"><div class="mgr-section-title">🔥 本部门热门影片 TOP 10</div>';
-  h += '<table class="biz"><thead><tr><th>排名</th><th>影片</th><th>分类</th><th>本部门租赁次数</th><th>贡献营收</th></tr></thead><tbody>';
-  [
-    ['🥇 1','BUCKET BROTHERHOOD','Action',18,'$89.82'],
-    ['🥈 2','ROCKETEER MOTHER','Comedy',16,'$79.84'],
-    ['🥉 3','FORWARD TEMPLE','Drama',15,'$44.85'],
-    ['4','GRIT CLOCKWORK','Sports',14,'$41.86'],
-    ['5','JUGGLER HARDLY','Animation',12,'$11.88']
-  ].forEach(r => { h += '<tr><td style="font-size:16px">' + r[0] + '</td><td><b>' + r[1] + '</b></td><td><span class="badge badge-b">' + r[2] + '</span></td><td class="pk">' + r[3] + ' 次</td><td class="pk">$' + r[4] + '</td></tr>'; });
+  const curScope = ROLE.manager.scopeLevels[ROLE.manager.scopeSelIdx];
+  let h = '<div class="mgr-section"><div class="mgr-section-title">🔥 ' + curScope.label + ' · 热门影片 TOP 5</div>';
+  h += '<table class="biz"><thead><tr><th>排名</th><th>影片</th><th>分类</th><th>租赁次数</th><th>贡献营收</th></tr></thead><tbody>';
+  const hot = curScope.hot;
+  const medals = ['🥇','🥈','🥉'];
+  hot.forEach((r,i) => { h += '<tr><td style="font-size:16px">' + (medals[i] || (i+1)) + '</td><td><b>' + r[0] + '</b></td><td><span class="badge badge-b">' + r[1] + '</span></td><td class="pk">' + r[2] + ' 次</td><td class="pk">' + r[3] + '</td></tr>'; });
   h += '</tbody></table></div>';
   return h;
 }
@@ -734,18 +743,13 @@ function mgrHot() {
 function mgrStaff() {
   const curScope = ROLE.manager.scopeLevels[ROLE.manager.scopeSelIdx];
   const isDeptOnly = ROLE.manager.scopeSelIdx === 2;
-  const staff = [
-    { name: 'mgr_test', role: '华东大区主管', rentals: 847, revenue: 3722 },
-    { name: 'sh_sales', role: '上海销售员', rentals: 612, revenue: 2688 },
-    { name: 'hz_sales', role: '杭州销售员', rentals: 543, revenue: 2341 },
-    { name: 'nj_sales', role: '南京销售员', rentals: 412, revenue: 1738 },
-    { name: 'gz_sales', role: '广州销售员', rentals: 315, revenue: 1994 }
-  ];
+  const staff = curScope.staff;
+  const medals = ['🥇','🥈','🥉'];
   let h = '<div class="mgr-section"><div class="mgr-section-title">👥 ' + curScope.label + ' · 员工表现排行</div>';
-  h += '<div style="font-size:11px;color:#6b7280;margin-bottom:10px">数据来自 payment 表 staff_id 维度聚合，范围：dept_id IN (' + curScope.rootId + ' 子树)</div>';
+  h += '<div style="font-size:11px;color:#6b7280;margin-bottom:10px">数据来自 payment 表 staff_id 维度聚合，范围：dept_id IN (' + deptSubtree(curScope.rootId).join(',') + ')</div>';
   h += '<table class="biz"><thead><tr><th>姓名</th><th>角色</th><th>本月租赁</th><th>贡献营收</th><th>排名</th></tr></thead><tbody>';
   staff.forEach((s,i) => {
-    h += '<tr><td><b>' + s.name + '</b></td><td>' + s.role + '</td><td class="pk">' + s.rentals + '</td><td class="pk">$' + s.revenue.toLocaleString() + '</td><td>🥇🥈🥉'.charAt(i) || (i+1).toString() + '</td></tr>';
+    h += '<tr><td><b>' + s.name + '</b></td><td>' + s.role + '</td><td class="pk">' + s.rentals + '</td><td class="pk">$' + s.revenue.toLocaleString() + '</td><td>medals[i] || (i+1) + '</td></tr>';
   });
   h += '</tbody></table>';
   h += '<div class="perm-bar info">💡 Manager 只能看下属员工，不跨部门。范围：' + curScope.label + '</div>';
@@ -804,13 +808,13 @@ function renderAnalyst() {
 function anlayHome() {
   let h = '<div class="perm-bar info">🔍 Analyst 工作台 · 默认落在图表和聚合视图。所有数据自动按部门过滤，敏感字段脱敏/哈希。明细数据需申请权限。</div>';
   h += '<div class="anlay-kpi-row">';
-  h += '<div class="anlay-kpi"><div class="ak-label">📊 可分析客户数（聚合维度）</div><div class="ak-val">599</div></div>';
-  h += '<div class="anlay-kpi"><div class="ak-label">💰 全量营收（聚合值）</div><div class="ak-val">$67,406</div></div>';
-  h += '<div class="anlay-kpi"><div class="ak-label">🎟️ 总租赁次数</div><div class="ak-val">16,044</div></div>';
+  h += '<div class="anlay-kpi"><div class="ak-label">📊 可分析客户数（聚合维度 · scope IN 211-223）</div><div class="ak-val">240</div></div>';
+  h += '<div class="anlay-kpi"><div class="ak-label">💰 聚合营收（scope IN 6 部门）</div><div class="ak-val">$27,000</div></div>';
+  h += '<div class="anlay-kpi"><div class="ak-label">🎟️ 租赁次数（scope IN 6 部门）</div><div class="ak-val">6,400</div></div>';
   h += '</div>';
   h += '<div class="anlay-chart-row">';
   h += '<div class="anlay-card"><div class="anlay-card-title">📈 月度租赁数趋势 <select><option>近 12 月</option><option>近 6 月</option></select></div>';
-  const monthVals = [1420, 1580, 1390, 1720, 1850, 1620, 1980, 2100, 1890, 2200, 2340, 2450];
+  const monthVals = [568, 632, 556, 688, 740, 648, 792, 840, 756, 880, 936, 980];
   const mM = Math.max(...monthVals);
   h += '<div class="line-chart">';
   monthVals.forEach(v => { h += '<div class="line-col" data-val="' + v + '" style="height:' + (v/mM*100) + '%"></div>'; });
@@ -869,7 +873,7 @@ function anlayQuery() {
   h += '<div class="qb-row"><b>GROUP BY</b><select><option>category</option><option>store_id</option><option>rating</option><option>month(payment_date)</option></select><select><option>, rating</option><option>, store_id</option><option></option></select></div>';
   h += '<div class="qb-row"><b>SELECT</b><select><option>COUNT(*)</option><option>SUM(amount)</option><option>AVG(amount)</option><option>COUNT(DISTINCT customer_id)</option></select></div>';
   h += '<div style="margin-bottom:12px"><button class="qb-add">➕ 添加聚合</button></div>';
-  h += '<div class="qb-row"><b>WHERE</b><select><option>amount</option><option>payment_date</option></select><select><option>BETWEEN</option><option>></option><option><</option></select><input value="1.99" style="width:80px"><b>AND</b><select><option>dept_id</option></select><input value="2" style="width:60px"></div>';
+  h += '<div class="qb-row"><b>WHERE</b><select><option>amount</option><option>payment_date</option></select><select><option>BETWEEN</option><option>></option><option><</option></select><input value="1.99" style="width:80px"><b>AND</b><select><option>dept_id (🔒后端注入)</option></select><span class="lock-chip">IN (211,212,213,221,222,223) 🔒 后端强制</span></div>';
   h += '<div style="margin-top:12px"><button class="btn btn-p">▶️ 执行查询</button> <button class="btn btn-o">💾 保存为报表</button></div>';
   h += '<div style="margin-top:16px" class="anlay-card"><div class="anlay-card-title">📊 查询预览结果（聚合表）</div>';
   h += '<table class="biz"><thead><tr><th>分类</th><th>评分</th><th>租赁次数</th><th>总营收</th></tr></thead><tbody>';
