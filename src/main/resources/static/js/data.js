@@ -6,6 +6,7 @@ createApp({
         const loading = ref(false);
         const overview = ref(null);
         const isAdmin = ref(false);
+        const isEmployee = ref(false);
 
         const circumference = 2 * Math.PI * 48;
         const activeStats = computed(() => {
@@ -17,14 +18,24 @@ createApp({
             return circumference * (1 - activeStats.value.ratio / 100);
         });
 
-        const metricCards = [
-            { key: 'customers', label: '客户', icon: 'fas fa-users', gradient: 'linear-gradient(135deg,#667eea,#764ba2)' },
-            { key: 'films', label: '影片', icon: 'fas fa-film', gradient: 'linear-gradient(135deg,#f093fb,#f5576c)' },
-            { key: 'inventory', label: '库存', icon: 'fas fa-boxes-stacked', gradient: 'linear-gradient(135deg,#4facfe,#00f2fe)' },
-            { key: 'totalRevenue', label: '总营收', icon: 'fas fa-dollar-sign', gradient: 'linear-gradient(135deg,#43e97b,#38f9d7)' },
-            { key: 'rentals', label: '租赁次数', icon: 'fas fa-shopping-cart', gradient: 'linear-gradient(135deg,#fa709a,#fee140)' },
-            { key: 'activeRentals', label: '在租中', icon: 'fas fa-clock', gradient: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
-        ];
+        // 分角色指标卡：employee 只看个人业绩（customer/film/inventory 被 SELF 拦截恒 0，不展示）
+        const metricCards = computed(() => {
+            if (isEmployee.value) {
+                return [
+                    { key: 'rentals', label: '我的租赁', icon: 'fas fa-shopping-cart', gradient: 'linear-gradient(135deg,#fa709a,#fee140)' },
+                    { key: 'totalRevenue', label: '我的营收', icon: 'fas fa-dollar-sign', gradient: 'linear-gradient(135deg,#43e97b,#38f9d7)' },
+                    { key: 'activeRentals', label: '在租中', icon: 'fas fa-clock', gradient: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
+                ];
+            }
+            return [
+                { key: 'customers', label: '客户', icon: 'fas fa-users', gradient: 'linear-gradient(135deg,#667eea,#764ba2)' },
+                { key: 'films', label: '影片', icon: 'fas fa-film', gradient: 'linear-gradient(135deg,#f093fb,#f5576c)' },
+                { key: 'inventory', label: '库存', icon: 'fas fa-boxes-stacked', gradient: 'linear-gradient(135deg,#4facfe,#00f2fe)' },
+                { key: 'totalRevenue', label: '总营收', icon: 'fas fa-dollar-sign', gradient: 'linear-gradient(135deg,#43e97b,#38f9d7)' },
+                { key: 'rentals', label: '租赁次数', icon: 'fas fa-shopping-cart', gradient: 'linear-gradient(135deg,#fa709a,#fee140)' },
+                { key: 'activeRentals', label: '在租中', icon: 'fas fa-clock', gradient: 'linear-gradient(135deg,#a8edea,#fed6e3)' },
+            ];
+        });
 
         const formatMoney = (v) => v == null ? '0.00' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const formatNum = (v) => v == null ? '0' : Number(v).toLocaleString();
@@ -350,12 +361,14 @@ createApp({
                 DA.bindHeaderEvents();
             }
             isAdmin.value = DA.isAdmin(user);
+            isEmployee.value = !isAdmin.value && Array.isArray(user.roles)
+                && user.roles.some(r => r && r.code === 'employee');
             await loadOverview();
             await loadTables();
         });
 
         return {
-            activeTab, loading, overview, isAdmin,
+            activeTab, loading, overview, isAdmin, isEmployee,
             metricCards, formatMoney, formatNum, formatShortDate,
             barHeight, trendMax, distWidth, ratingMax, ratingColor,
             circumference, activeStats, ringOffset,

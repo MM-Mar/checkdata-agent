@@ -166,9 +166,7 @@ public class TableQueryController {
                 return R.fail("请选择要导入的 CSV 文件");
             }
             byte[] bytes = file.getBytes();
-            int n = tableQueryService.importCsv(table, bytes);
-            Map<String, Object> result = new java.util.LinkedHashMap<>();
-            result.put("imported", n);
+            Map<String, Object> result = tableQueryService.importCsv(table, bytes);
             result.put("table", table);
             return R.ok(result);
         } catch (IllegalArgumentException | SecurityException e) {
